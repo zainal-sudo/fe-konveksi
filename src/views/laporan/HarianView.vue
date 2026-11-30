@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, watch, onActivated } from "vue";
+import { ref, computed, watch, onActivated, onMounted } from "vue";
 import { useToast } from "vue-toastification";
 import { isAuthExpiredError } from "@/api/axios";
 import {
   harianApi,
   type HarianBrowseData,
+  type HarianLainRow,
 } from "@/api/laporan/harianApi";
+import { cabangApi, type Cabang } from "@/api/master/cabangApi";
+import { useAuthStore } from "@/stores/authStore";
 import {
   generatePreviewHarian,
   generateEscPosHarian,
@@ -20,6 +23,43 @@ import {
 } from "@tabler/icons-vue";
 
 const toast = useToast();
+const auth = useAuthStore();
+
+// ── Cabang (khusus user pusat) ───────────────────────────────────────
+// User pusat ("00"/kosong) boleh memilih Semua Cabang / Pusat / cabang lain;
+// user cabang selalu dikunci ke cabangnya sendiri (backend yang memaksa).
+const isPusat = computed(() => {
+  const c = auth.userCabang;
+  return !c || String(c) === "00";
+});
+
+const ST_CBG = "laporan_harian_cabang";
+
+const cabang = ref(
+  (() => {
+    try { return sessionStorage.getItem(ST_CBG) || "00"; }
+    catch { return "00"; }
+  })()
+);
+
+const cabangOptions = ref<Cabang[]>([]);
+const loadCabang = async () => {
+  if (!isPusat.value) return;
+  try {
+    const list = await cabangApi.getAll();
+    if (!list.some((c) => String(c.kode) === "00")) {
+      list.unshift({ kode: "00", nama: "Pusat", alamat: "", kota: "" });
+    }
+    cabangOptions.value = list;
+  } catch {
+    /* silent */
+  }
+};
+
+watch(cabang, (v) => {
+  try { sessionStorage.setItem(ST_CBG, v); } catch {}
+  fetchData();
+});
 
 // ── Tanggal (persist sessionStorage) ─────────────────────────────────
 const ST_TGL = "laporan_harian_tanggal";
@@ -76,7 +116,10 @@ const data = ref<HarianBrowseData>({
 const fetchData = async () => {
   isLoading.value = true;
   try {
-    data.value = await harianApi.getBrowse(tanggal.value);
+    data.value = await harianApi.getBrowse(
+      tanggal.value,
+      isPusat.value ? cabang.value : undefined
+    );
   } catch (e: any) {
     if (isAuthExpiredError(e)) return;
     toast.error(e.response?.data?.message || "Gagal memuat data laporan harian.");
@@ -85,6 +128,7 @@ const fetchData = async () => {
   }
 };
 
+onMounted(loadCabang);
 onActivated(fetchData);
 watch(tanggal, () => fetchData());
 
@@ -124,7 +168,10 @@ const cachedPrintData = ref<any | null>(null);
 const doCetak = async () => {
   isPrinting.value = true;
   try {
-    const printData = await harianApi.getPrintData(tanggal.value);
+    const printData = await harianApi.getPrintData(
+      tanggal.value,
+      isPusat.value ? cabang.value : undefined
+    );
     cachedPrintData.value = printData;
     if (!getSavedPrinter()) {
       showPrinterDialog.value = true;
@@ -195,6 +242,15 @@ const fmtDate = (val: string | null) => {
         </div>
       </div>
       <div class="head-tools">
+        <div v-if="isPusat" class="filter-group">
+          <span class="filter-lbl">Cabang</span>
+          <select v-model="cabang" class="date-inp cab-inp">
+            <option value="ALL">Semua Cabang</option>
+            <option v-for="c in cabangOptions" :key="c.kode" :value="c.kode">
+              {{ c.kode }} - {{ c.nama }}
+            </option>
+          </select>
+        </div>
         <div class="filter-group">
           <span class="filter-lbl">Tanggal</span>
           <input v-model="tanggal" type="date" class="date-inp" />
@@ -454,6 +510,10 @@ const fmtDate = (val: string | null) => {
 
 .date-inp:focus {
   border-color: var(--ds-primary, #3b5998);
+}
+
+.cab-inp {
+  width: 190px;
 }
 
 .tb-btn {

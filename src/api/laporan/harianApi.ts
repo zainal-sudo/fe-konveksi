@@ -106,18 +106,24 @@ export interface HarianPrintData {
 }
 
 export const harianApi = {
-  getBrowse: async (tanggal: string): Promise<HarianBrowseData> => {
+  getBrowse: async (
+    tanggal: string,
+    cabang?: string
+  ): Promise<HarianBrowseData> => {
     const { data } = await api.get<{ success: boolean; data: HarianBrowseData }>(
       "/laporan/harian",
-      { params: { tanggal } }
+      { params: { tanggal, ...(cabang ? { cabang } : {}) } }
     );
     return data.data;
   },
 
-  getPrintData: async (tanggal: string): Promise<HarianPrintData> => {
+  getPrintData: async (
+    tanggal: string,
+    cabang?: string
+  ): Promise<HarianPrintData> => {
     const { data } = await api.get<{ success: boolean; data: HarianPrintData }>(
       "/laporan/harian/print",
-      { params: { tanggal } }
+      { params: { tanggal, ...(cabang ? { cabang } : {}) } }
     );
     return data.data;
   },

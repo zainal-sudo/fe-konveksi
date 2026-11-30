@@ -123,7 +123,8 @@ const buildPenjualan = (data: any): string[] => {
 // ── Section: Penerimaan Lain (2) / Pembayaran Lain (4) ────────────────
 const colLain = { no: 4, nomor: 17, tgl: 11, ket: 35, kasbank: 21, metode: 9, nilai: 12 };
 
-const buildLain = (title: string, list: any[], emptyLabel: string): string[] => {
+const buildLain = (title: string, list: any[]): string[] => {
+  if (!list.length) return [];
   const rows: string[] = [
     title,
     "-".repeat(totalW),
@@ -150,8 +151,7 @@ const buildLain = (title: string, list: any[], emptyLabel: string): string[] => 
     padRight("Total", colLain.no + 1 + colLain.nomor + 1 + colLain.tgl + 1 + colLain.ket + 1 + colLain.kasbank + 1 + colLain.metode) +
     padLeft(fmt(t), colLain.nilai)
   );
-  if (!list.length) rows.push(emptyLabel);
-  else rows.push("");
+  rows.push("");
   return rows;
 };
 
@@ -159,6 +159,7 @@ const buildLain = (title: string, list: any[], emptyLabel: string): string[] => 
 const colBc = { no: 4, nomor: 17, tgl: 11, cust: 26, kasbank: 23, metode: 9, nilai: 12 };
 
 const buildBayarCustomer = (data: any): string[] => {
+  if (!data.bayarCustomer.length) return [];
   const rows: string[] = [
     "3. PEMBAYARAN CUSTOMER",
     "-".repeat(totalW),
@@ -185,8 +186,7 @@ const buildBayarCustomer = (data: any): string[] => {
     padRight("Total", colBc.no + 1 + colBc.nomor + 1 + colBc.tgl + 1 + colBc.cust + 1 + colBc.kasbank + 1 + colBc.metode) +
     padLeft(fmt(t), colBc.nilai)
   );
-  if (!data.bayarCustomer.length) rows.push("(tidak ada pembayaran customer)");
-  else rows.push("");
+  rows.push("");
   return rows;
 };
 
@@ -211,9 +211,9 @@ const buildTtd = (): string[] => {
 const buildBody = (data: any): string[] => [
   ...buildSummary(data),
   ...buildPenjualan(data),
-  ...buildLain("2. PENERIMAAN LAIN-LAIN (MASUK)", data.penerimaanLain, "(tidak ada penerimaan lain)"),
+  ...buildLain("2. PENERIMAAN LAIN-LAIN (MASUK)", data.penerimaanLain),
   ...buildBayarCustomer(data),
-  ...buildLain("4. PEMBAYARAN LAIN-LAIN (KELUAR)", data.pembayaranLain, "(tidak ada pembayaran lain)"),
+  ...buildLain("4. PEMBAYARAN LAIN-LAIN (KELUAR)", data.pembayaranLain),
   ...buildTtd(),
 ];
 
