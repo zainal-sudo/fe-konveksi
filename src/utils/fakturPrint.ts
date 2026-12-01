@@ -264,21 +264,54 @@ export const generateEscPosFaktur = (data: any): string[] => {
   return commands;
 };
 
-export const generatePreviewFakturFullPage = (data: any): string[] => {
+// ── Cetak Faktur Penjualan Fullpage (Kertas Letter 66 baris) ────────────
+export const FULLPAGE_LINES_PER_PAGE = 66;
+export const FULLPAGE_DATA_PER_PAGE = 40;
+// header 10 baris + detail 40 baris + separator 1 baris = 51 baris;
+// sisanya (15 baris) diisi blank pada halaman lanjutan agar halaman berikutnya
+// tepat mulai di baris 1 kertas Letter berikutnya.
+export const FULLPAGE_PAGE_FILL =
+  FULLPAGE_LINES_PER_PAGE - (10 + FULLPAGE_DATA_PER_PAGE + 1);
+
+const buildFullPageFakturLines = (data: any): string[] => {
   const lines: string[] = [];
-  lines.push(...formatHeaderLinesFaktur(data));
+  const headerLines = formatHeaderLinesFaktur(data);
+  const details = Array.isArray(data.detail) ? data.detail : [];
+  lines.push(...headerLines);
 
   let i = 0;
-  for (const d of data.detail) {
+  for (const d of details) {
     i++;
     lines.push(formatDetailLineFaktur(i, d));
+    if (i % FULLPAGE_DATA_PER_PAGE === 0 && i < details.length) {
+      lines.push("-".repeat(totalW));
+      for (let a = 0; a < FULLPAGE_PAGE_FILL; a++) lines.push("");
+      lines.push(...headerLines);
+    }
   }
 
-  // Tanpa padding per halaman, langsung garis pemisah dan summary di bawah item terakhir
+  // Pad area detail agar selalu 40 baris sehingga footer berjarak rapi di bawah
+  const rem = i % FULLPAGE_DATA_PER_PAGE;
+  if (i === 0 || rem !== 0) {
+    const padCount = i === 0 ? FULLPAGE_DATA_PER_PAGE : FULLPAGE_DATA_PER_PAGE - rem;
+    for (let a = 0; a < padCount; a++) lines.push("");
+  }
+
   lines.push("-".repeat(totalW));
-  lines.push(...buildSummaryRows(data));
+  const summaryRows = buildSummaryRows(data);
+  lines.push(...summaryRows);
+
+  // Lengkapi sisa baris pada halaman terakhir agar total pas 66 baris (Letter)
+  const usedOnLastPage =
+    headerLines.length + FULLPAGE_DATA_PER_PAGE + 1 + summaryRows.length;
+  const tailFill = Math.max(0, FULLPAGE_LINES_PER_PAGE - usedOnLastPage);
+  for (let a = 0; a < tailFill; a++) lines.push("");
 
   return lines;
+};
+
+export const generatePreviewFakturFullPage = (data: any): string[] => {
+  return buildFullPageFakturLines(data);
 };
 
 export const generateEscPosFakturFullPage = (data: any): string[] => {
@@ -290,23 +323,11 @@ export const generateEscPosFakturFullPage = (data: any): string[] => {
   commands.push(ESC + "@");
   commands.push(SI);
   commands.push(ESC + "2");
-  commands.push(ESC + "C\x00"); // Cancel fixed page length or let continuous feed handle full page
+  commands.push(ESC + "C" + String.fromCharCode(FULLPAGE_LINES_PER_PAGE));
   commands.push(ESC + "d" + "\x00");
 
-  for (const line of formatHeaderLinesFaktur(data)) {
+  for (const line of buildFullPageFakturLines(data)) {
     commands.push(line + NL);
-  }
-
-  let i = 0;
-  for (const d of data.detail) {
-    i++;
-    commands.push(formatDetailLineFaktur(i, d) + NL);
-  }
-
-  commands.push("-".repeat(totalW) + NL);
-
-  for (const row of buildSummaryRows(data)) {
-    commands.push(row + NL);
   }
 
   return commands;
