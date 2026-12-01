@@ -64,14 +64,17 @@ export interface SalesWidget {
 }
 
 export const dashboardApi = {
-  getSummary: async (): Promise<DashboardSummary> => {
-    const { data } = await apiClient.get("/dashboard/summary");
+  getSummary: async (date?: string): Promise<DashboardSummary> => {
+    const { data } = await apiClient.get("/dashboard/summary", {
+      params: date ? { date } : {},
+    });
     return data.data;
   },
-  getSales: async (cabang?: string): Promise<SalesWidget> => {
-    const { data } = await apiClient.get("/dashboard/sales", {
-      params: cabang ? { cabang } : {},
-    });
+  getSales: async (cabang?: string, date?: string): Promise<SalesWidget> => {
+    const params: any = {};
+    if (cabang) params.cabang = cabang;
+    if (date) params.date = date;
+    const { data } = await apiClient.get("/dashboard/sales", { params });
     return data.data;
   },
 };

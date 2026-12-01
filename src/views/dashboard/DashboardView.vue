@@ -78,26 +78,54 @@ const summaryData = ref<DashboardSummary>({
 });
 const isSummaryLoading = ref(true);
 
+const localToday = () => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+};
+
+const selectedDate = ref<string>(localToday());
+
+const loadDashboardData = async () => {
+  isSummaryLoading.value = true;
+  isSalesLoading.value = true;
+  const dVal = selectedDate.value || undefined;
+  try {
+    summaryData.value = await dashboardApi.getSummary(dVal);
+  } catch {
+    /* silent */
+  } finally {
+    isSummaryLoading.value = false;
+  }
+  try {
+    salesData.value = await dashboardApi.getSales(
+      salesCabangFilter.value || undefined,
+      dVal
+    );
+  } catch {
+    /* silent */
+  } finally {
+    isSalesLoading.value = false;
+  }
+  await nextTick();
+  renderSalesCharts();
+};
+
+const onDateChange = () => {
+  loadDashboardData();
+};
+
+const resetDateToToday = () => {
+  selectedDate.value = localToday();
+  loadDashboardData();
+};
+
 onMounted(async () => {
   try {
     systemInfo.value = await systemApi.getInfo();
   } catch {
     /* silent */
   }
-  try {
-    summaryData.value = await dashboardApi.getSummary();
-  } catch {
-    /* silent */
-  } finally {
-    isSummaryLoading.value = false;
-  }
-  await loadSales();
-});
-
-const serverDateFormatted = computed(() => {
-  if (!summaryData.value.serverDate) return "—";
-  const [y, m, d] = summaryData.value.serverDate.split("-");
-  return `${d}/${m}/${y}`;
+  await loadDashboardData();
 });
 
 // ── Widget Penjualan ────────────────────────────────────────────────
@@ -118,6 +146,7 @@ const loadSales = async () => {
   try {
     salesData.value = await dashboardApi.getSales(
       salesCabangFilter.value || undefined,
+      selectedDate.value || undefined
     );
   } catch {
     /* silent */
@@ -130,16 +159,29 @@ const loadSales = async () => {
 
 const onSalesCabangChange = () => loadSales();
 
-onMounted(async () => {
-  try {
-    salesData.value = await dashboardApi.getSales();
-  } catch {
-    /* silent */
-  } finally {
-    isSalesLoading.value = false;
-  }
-  await nextTick();
-  renderSalesCharts();
+const activeDate = computed(() => {
+  if (selectedDate.value) return selectedDate.value;
+  return summaryData.value.serverDate || "";
+});
+
+const isToday = computed(() => selectedDate.value === localToday());
+
+const activeDateLabel = computed(() => {
+  const raw = activeDate.value;
+  if (!raw) return "—";
+  const [y, m, d] = raw.split("-");
+  return `${d}/${m}/${y}`;
+});
+
+const periodLabel = computed(() => {
+  const raw = activeDate.value;
+  if (!raw) return "Bulan Ini";
+  const [y, m] = raw.split("-").map(Number);
+  const months = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+  ];
+  return `${months[m - 1]} ${y}`;
 });
 
 const renderSalesCharts = () => {
@@ -315,8 +357,21 @@ const renderSalesCharts = () => {
           </div>
           <div class="info-pill">
             <IconCalendar :size="13" />
-            <span v-if="isSummaryLoading">...</span>
-            <span v-else>{{ serverDateFormatted }}</span>
+            <input
+              type="date"
+              v-model="selectedDate"
+              @change="onDateChange"
+              class="dashboard-date-picker"
+              title="Ubah posisi tanggal dashboard"
+            />
+            <button
+              v-if="!isToday"
+              @click="resetDateToToday"
+              class="date-reset-btn"
+              title="Reset ke hari ini"
+            >
+              ✕
+            </button>
           </div>
         </div>
       </div>
@@ -375,7 +430,7 @@ const renderSalesCharts = () => {
             <span v-else>Rp {{ fmt(summaryData.saldoKas?.saldo ?? 0) }}</span>
           </div>
           <div class="saldo-hero-sub">
-            Per hari ini · Klik untuk lihat Buku Besar
+            Posisi {{ isToday ? "hari ini" : activeDateLabel }} · Klik untuk lihat Buku Besar
           </div>
         </div>
         <div class="saldo-hero-icon">
@@ -411,14 +466,14 @@ const renderSalesCharts = () => {
           <div class="kpi-card kpi-blue">
             <div class="kpi-ico"><IconReceipt2 :size="18" /></div>
             <div>
-              <div class="kpi-label">Penjualan Bulan Ini</div>
+              <div class="kpi-label">Penjualan {{ periodLabel }}</div>
               <div class="kpi-val">Rp {{ fmtCompact(salesData.bulan.penjualan) }}</div>
               <div class="kpi-sub" v-if="salesData.bulan.deltaPct !== null">
                 <IconTrendingUp v-if="salesData.bulan.deltaPct >= 0" :size="11" />
                 <IconTrendingDown v-else :size="11" />
-                {{ Math.abs(salesData.bulan.deltaPct).toFixed(1) }}% vs bulan lalu (Rp {{ fmtCompact(salesData.bulan.penjualanPrev) }})
+                {{ Math.abs(salesData.bulan.deltaPct).toFixed(1) }}% vs bulan sebelumnya (Rp {{ fmtCompact(salesData.bulan.penjualanPrev) }})
               </div>
-              <div class="kpi-sub" v-else>Bulan lalu: Rp {{ fmtCompact(salesData.bulan.penjualanPrev) }}</div>
+              <div class="kpi-sub" v-else>Bulan sebelumnya: Rp {{ fmtCompact(salesData.bulan.penjualanPrev) }}</div>
             </div>
           </div>
           <div class="kpi-card kpi-green">
@@ -426,7 +481,7 @@ const renderSalesCharts = () => {
             <div>
               <div class="kpi-label">Cash Masuk (DP/Kartu/Voucher)</div>
               <div class="kpi-val">Rp {{ fmtCompact(salesData.bulan.cash) }}</div>
-              <div class="kpi-sub">{{ salesData.bulan.nota }} nota bulan ini · {{ salesData.bulan.notaPrev }} bulan lalu</div>
+              <div class="kpi-sub">{{ salesData.bulan.nota }} nota {{ periodLabel }} · {{ salesData.bulan.notaPrev }} bulan sebelumnya</div>
             </div>
           </div>
           <div class="kpi-card kpi-orange">
@@ -434,7 +489,7 @@ const renderSalesCharts = () => {
             <div>
               <div class="kpi-label">Piutang Belum Lunas</div>
               <div class="kpi-val">Rp {{ fmtCompact(salesData.piutang.total) }}</div>
-              <div class="kpi-sub">{{ salesData.piutang.nota }} nota · baru bulan ini Rp {{ fmtCompact(salesData.bulan.piutangBaru) }}</div>
+              <div class="kpi-sub">{{ salesData.piutang.nota }} nota · baru {{ periodLabel }} Rp {{ fmtCompact(salesData.bulan.piutangBaru) }}</div>
             </div>
           </div>
         </div>
@@ -442,10 +497,10 @@ const renderSalesCharts = () => {
         <!-- Chart harian + kategori + cabang + pembayaran -->
         <div class="sales-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 12px;">
           <div class="sales-card">
-            <div class="sales-card-title">Penjualan Harian (Bulan Ini)</div>
+            <div class="sales-card-title">Penjualan Harian ({{ periodLabel }})</div>
             <div class="chart-box">
               <canvas ref="salesBarRef"></canvas>
-              <div v-if="!salesData.harian.length" class="chart-empty">Belum ada penjualan bulan ini</div>
+              <div v-if="!salesData.harian.length" class="chart-empty">Belum ada penjualan {{ periodLabel }}</div>
             </div>
           </div>
           <div class="sales-card">
@@ -483,12 +538,12 @@ const renderSalesCharts = () => {
             >
               <span class="row-main">{{ c.cabang }} · {{ c.nama }}</span>
               <span class="row-val">Rp {{ fmtCompact(c.bulanIni) }}</span>
-              <span class="row-sub">{{ c.nota }} nota · bulan lalu Rp {{ fmtCompact(c.bulanLalu) }}</span>
+              <span class="row-sub">{{ c.nota }} nota · bulan sebelumnya Rp {{ fmtCompact(c.bulanLalu) }}</span>
             </div>
             <div v-if="!salesData.perCabang.length" class="row-empty">Tidak ada data</div>
           </div>
           <div class="sales-card">
-            <div class="sales-card-title">Top Customer (Bulan Ini)</div>
+            <div class="sales-card-title">Top Customer ({{ periodLabel }})</div>
             <div v-for="(c, i) in salesData.topCustomer" :key="'tc'+i" class="row-item">
               <span class="row-main">{{ c.nama }}</span>
               <span class="row-val">Rp {{ fmtCompact(c.nilai) }}</span>
@@ -639,6 +694,35 @@ const renderSalesCharts = () => {
 }
 .info-pill.clickable:hover {
   background: #e8e8f5;
+}
+.dashboard-date-picker {
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  color: #3b5998;
+  outline: none;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+  width: auto;
+}
+.dashboard-date-picker::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.6;
+}
+.date-reset-btn {
+  border: none;
+  background: transparent;
+  color: #c62828;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 0 0 2px;
+  line-height: 1;
+}
+.date-reset-btn:hover {
+  color: #8e0000;
 }
 
 /* ── Saldo Hero ── */
