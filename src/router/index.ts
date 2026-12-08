@@ -46,6 +46,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/master/jenis-supplier",
+      name: "MasterJenisSupplier",
+      component: () => import("@/views/master/JenisSupplierView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "35",
+        title: "Master Jenis Supplier",
+      },
+    },
+    {
       path: "/master/kategori",
       name: "MasterKategori",
       component: () => import("@/views/master/KategoriView.vue"),

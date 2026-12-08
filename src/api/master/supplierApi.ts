@@ -15,6 +15,8 @@ export interface Supplier {
   atasNama: string;
   cabang: string;
   email: string;
+  jsKode: number | null;
+  jsNama?: string | null;
 }
 
 export const supplierApi = {

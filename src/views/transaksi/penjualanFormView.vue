@@ -63,11 +63,13 @@ const emptyForm = (): PenjualanForm => ({
   cusTelp: "",
   memo: "",
   isTax: 0,
+  hargaMode: "BAKUL",
   discFakturPr: 0,
   discFaktur: 0,
   amount: 0,
   taxAmount: 0,
   ongkir: 0,
+  pembulatan: 0,
   bayar: 0, // cash/tunai diterima
   kembali: 0,
   dp: 0,
@@ -217,6 +219,10 @@ const searchBarang = async (query: string) => {
 // Kembalian live = total semua jalur - total tagihan (dibatasi >= 0).
 // Kas masuk laci (dp) = cash - kembalian, min 0.
 const grandTotal = computed(() => (form.value.amount || 0) + (Number(form.value.ongkir) || 0));
+// Pembulatan tagihan: nilai positif mengurangi tagihan customer dan menjadi
+// biaya pembulatan pada jurnal penjualan (Dr 23.045 BIAYA PEMBULATAN).
+const totalPembulatan = computed(() => Math.max(0, Number(form.value.pembulatan) || 0));
+const totalTagihan = computed(() => grandTotal.value - totalPembulatan.value);
 const totalBayarJalan = computed(() => {
   return (
     (Number(form.value.bayar) || 0) +
@@ -227,13 +233,13 @@ const totalBayarJalan = computed(() => {
   );
 });
 const uangKembalian = computed(() => {
-  const k = totalBayarJalan.value - grandTotal.value;
+  const k = totalBayarJalan.value - totalTagihan.value;
   return k > 0 ? k : 0;
 });
 const kasNeto = computed(() => Math.max(0, (Number(form.value.bayar) || 0) - uangKembalian.value));
 
 // ── Thousand separator untuk input pembayaran (cash/voucher/card/piutang/uang muka) ──
-const PAY_KEYS = ["bayar", "voucher", "card", "piutang", "umPenjualan"] as const;
+const PAY_KEYS = ["bayar", "voucher", "card", "piutang", "umPenjualan", "pembulatan"] as const;
 type PayKey = (typeof PAY_KEYS)[number];
 
 const payDisplays = ref<Record<PayKey, string>>({
@@ -242,6 +248,7 @@ const payDisplays = ref<Record<PayKey, string>>({
   card: "",
   piutang: "",
   umPenjualan: "",
+  pembulatan: "",
 });
 
 const fmtNum = (v: number) => {
@@ -323,7 +330,7 @@ const getDp = async () => {
     (Number(form.value.voucher) || 0) +
     (Number(form.value.card) || 0) +
     (Number(form.value.piutang) || 0);
-  const target = Math.max(0, grandTotal.value - other);
+  const target = Math.max(0, totalTagihan.value - other);
   umGetLoading.value = true;
   try {
     const res = await penjualanFormApi.getCustomerDp(
@@ -359,7 +366,7 @@ const getDp = async () => {
 
 // Sinkronkan tampilan saat data form dimuat (mode edit) atau direset
 watch(
-  () => [form.value.bayar, form.value.voucher, form.value.card, form.value.piutang, form.value.umPenjualan],
+  () => [form.value.bayar, form.value.voucher, form.value.card, form.value.piutang, form.value.umPenjualan, form.value.pembulatan],
   () => {
     for (const k of PAY_KEYS) {
       payDisplays.value[k] = fmtNum(Number(form.value[k]) || 0);
@@ -418,13 +425,30 @@ const fillRowFromBrg = (d: PenjualanDetail, brg: any) => {
   d.brgNama = brg.nama || brg.Nama || brg.brgNama || "";
   d.barcode = brg.barcode || brg.Barcode || "";
   d.satuan = brg.satuan || brg.Satuan || "";
-  // Harga jual dari master barang; kosong(0) → fallback harga beli master
+  // Simpan kedua lapis harga supaya ganti opsi harga bisa langsung
+  // diterapkan ke baris yang sudah ada tanpa query ulang.
   const hrgJual = Number(brg.hrgJual ?? brg.HrgJual ?? 0);
+  const hrgEcer = Number(brg.hrgEcer ?? brg.HrgEcer ?? 0);
   const hrgBeli = Number(brg.hrgBeli ?? brg.HrgBeli ?? 0);
-  d.harga = hrgJual > 0 ? hrgJual : hrgBeli;
+  d.hrgBakul = hrgJual;
+  d.hrgEcer = hrgEcer;
+  const hrgBakul = hrgJual > 0 ? hrgJual : hrgBeli;
+  const hrgEcerPakai = hrgEcer > 0 ? hrgEcer : hrgBakul;
+  d.harga = form.value.hargaMode === "ECER" ? hrgEcerPakai : hrgBakul;
   d.discPr = 0;
   d.isiCrt = brg.isiCrt || 1;
   d.isiLsn = brg.isiLsn || 1;
+};
+
+// Ganti opsi harga: semua baris yang sudah ada ikut memakai harga
+// master sesuai mode (bakul / ecer). Baris tanpa cache harga dibiarkan.
+const onHargaModeChange = () => {
+  const mode = form.value.hargaMode;
+  for (const d of form.value.detail) {
+    const hrg = mode === "ECER" ? d.hrgEcer : d.hrgBakul;
+    if (Number(hrg) > 0) d.harga = Number(hrg);
+  }
+  calcTotal();
 };
 
 const selectBarang = (brg: any) => {
@@ -565,9 +589,15 @@ const resetForm = () => {
     );
     return false;
   }
-  if (totalBayarJalan.value < grandTotal.value) {
+  if (totalPembulatan.value > grandTotal.value) {
     toast.warning(
-      `Total pembayaran (${fmtCurrency(totalBayarJalan.value)}) kurang dari total tagihan (${fmtCurrency(grandTotal.value)}).`,
+      `Nilai pembulatan (${fmtCurrency(totalPembulatan.value)}) melebihi total tagihan (${fmtCurrency(grandTotal.value)}).`,
+    );
+    return false;
+  }
+  if (totalBayarJalan.value < totalTagihan.value) {
+    toast.warning(
+      `Total pembayaran (${fmtCurrency(totalBayarJalan.value)}) kurang dari total tagihan (${fmtCurrency(totalTagihan.value)}).`,
     );
     return false;
   }
@@ -749,6 +779,7 @@ const handlePendingTransaksi = async () => {
       cusKode: form.value.cusKode || "",
       memo: form.value.memo || "",
       detail: form.value.detail,
+      hargaMode: form.value.hargaMode,
     });
     toast.info(`Transaksi dipending ${res.data?.nomor}. Keranjang dikosongkan.`);
     form.value = emptyForm();
@@ -781,6 +812,7 @@ const handleTakePending = async (item: any) => {
     form.value.cusKode = h.cusKode || "";
     form.value.cusNama = item.customer || item.CUSTOMER || "";
     form.value.memo = h.memo || "";
+    form.value.hargaMode = h.hargaMode === "ECER" ? "ECER" : "BAKUL";
     form.value.detail = (restored?.details || []).map((d: any) => ({
       no: 0,
       brgKode: Number(d.brgKode),
@@ -793,6 +825,8 @@ const handleTakePending = async (item: any) => {
       keterangan: "",
       isiCrt: 0,
       isiLsn: 0,
+      hrgBakul: Number(d.hrgBakul) || 0,
+      hrgEcer: Number(d.hrgEcer) || 0,
     }));
     calcTotal();
     showPendingModal.value = false;
@@ -945,6 +979,14 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
           </div>
 
           <div class="f-row">
+            <label class="f-lbl">Opsi Harga</label>
+            <select v-model="form.hargaMode" class="f-inp-native select-native" @change="onHargaModeChange">
+              <option value="BAKUL">Bakul (Default)</option>
+              <option value="ECER">Ecer</option>
+            </select>
+          </div>
+
+          <div class="f-row">
             <label class="f-lbl">Ongkir</label>
             <input type="number" v-model.number="form.ongkir" min="0" class="f-inp-native tr" placeholder="0" />
           </div>
@@ -1080,9 +1122,14 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
             <span class="font-weight-bold">Rp {{ fmtCurrency(Number(form.ongkir) || 0) }}</span>
           </div>
 
+          <div class="sub-total-item" v-if="totalPembulatan > 0">
+            <span>Pembulatan :</span>
+            <span class="font-weight-bold text-red">- Rp {{ fmtCurrency(totalPembulatan) }}</span>
+          </div>
+
           <div class="sub-total-item pay-row">
-            <span>GRAND TOTAL :</span>
-            <span class="font-weight-bold" style="color:#3B5998;">Rp {{ fmtCurrency(grandTotal) }}</span>
+            <span>TOTAL TAGIHAN :</span>
+            <span class="font-weight-bold" style="color:#3B5998;">Rp {{ fmtCurrency(totalTagihan) }}</span>
           </div>
         </div>
 
@@ -1152,7 +1199,15 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
             </div>
           </div>
 
-          <div class="pay-change-row" :class="{ 'pay-short': totalBayarJalan < grandTotal }">
+          <div class="pay-field">
+            <label class="pembulatan-lbl">6. PEMBULATAN</label>
+            <div class="pay-input-wrap wrap-pembulatan">
+              <span class="pay-prefix">Rp</span>
+              <input type="text" inputmode="numeric" :value="payDisplays.pembulatan" @input="onPayInput('pembulatan', $event)" class="pay-input" placeholder="0" title="Selisih pembulatan tagihan — dibukukan sebagai Biaya Pembulatan" />
+            </div>
+          </div>
+
+          <div class="pay-change-row" :class="{ 'pay-short': totalBayarJalan < totalTagihan }">
             <span class="pay-change-lbl">KEMBALIAN</span>
             <span class="pay-change-val">Rp {{ fmtCurrency(uangKembalian) }}</span>
           </div>
@@ -1508,6 +1563,7 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
 .voucher-lbl { color: #1d4ed8; }
 .card-lbl { color: #7e22ce; }
 .piutang-lbl { color: #dc2626; }
+.pembulatan-lbl { color: #b45309; }
 .um-lbl { color: #b45309; }
 .um-row { display: flex; gap: 4px; align-items: stretch; }
 .um-btn-search {
@@ -1561,10 +1617,12 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
 .wrap-voucher .pay-input { background: #eff6ff; color: #1d4ed8; }
 .wrap-card .pay-input { background: #faf5ff; color: #7e22ce; }
 .wrap-piutang .pay-input { background: #fef2f2; color: #dc2626; }
+.wrap-pembulatan .pay-input { background: #fffbeb; color: #b45309; }
 .wrap-cash { border-color: #9ae6b4; }
 .wrap-voucher { border-color: #93c5fd; }
 .wrap-card { border-color: #d8b4fe; }
 .wrap-piutang { border-color: #fca5a5; }
+.wrap-pembulatan { border-color: #fcd34d; }
 .pay-input-wrap { display: flex; align-items: center; flex: 1; background: #fff; border: 1px solid #d1d5db; border-radius: 4px; height: 34px; overflow: hidden; }
 .pay-input-wrap:focus-within { border-color: #3B5998; }
 .pay-prefix { padding: 0 8px; font-size: 11px; font-weight: 700; color: #6b7280; background: #f3f4f6; height: 100%; display: flex; align-items: center; border-right: 1px solid #d1d5db; }

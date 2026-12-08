@@ -12,7 +12,11 @@ export interface PenjualanDetail {
   keterangan: string;
   isiCrt: number;
   isiLsn: number;
+  hrgBakul?: number;
+  hrgEcer?: number;
 }
+
+export type HargaMode = "BAKUL" | "ECER";
 
 export interface PenjualanForm {
   isEdit: boolean;
@@ -25,11 +29,13 @@ export interface PenjualanForm {
   cusTop?: number;
   memo: string;
   isTax: number;
+  hargaMode: HargaMode;
   discFakturPr: number;
   discFaktur: number;
   amount: number;
   taxAmount: number;
   ongkir?: number;
+  pembulatan?: number;
   bayar?: number; // cash/tunai diterima
   kembali?: number;
   dp?: number;
@@ -107,8 +113,12 @@ export const penjualanFormApi = {
   save: (payload: PenjualanForm) =>
     api.post("/transaksi/penjualan/form/save", payload).then((r) => r.data),
 
-  savePending: (payload: { cusKode?: string; memo?: string; detail: PenjualanDetail[] }) =>
-    api.post("/transaksi/penjualan/form/pending-save", payload).then((r) => r.data),
+  savePending: (payload: {
+    cusKode?: string;
+    memo?: string;
+    detail: PenjualanDetail[];
+    hargaMode?: HargaMode;
+  }) => api.post("/transaksi/penjualan/form/pending-save", payload).then((r) => r.data),
 
   getPendingList: () =>
     api.get("/transaksi/penjualan/form/pending-list").then((r) => r.data.data),

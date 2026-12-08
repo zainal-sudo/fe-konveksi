@@ -144,6 +144,7 @@ const headers = [
   { title: "Min", key: "minStok", width: "80px", align: "end" },
   { title: "Hrg Beli", key: "hrgBeli", width: "120px", align: "end" },
   { title: "Hrg Jual", key: "hrgJual", width: "120px", align: "end" },
+  { title: "Hrg Ecer", key: "hrgEcer", width: "120px", align: "end" },
   { title: "Hpp Terakhir", key: "lastCost", width: "130px", align: "end" },
   { title: "Supplier", key: "supNama", minWidth: "180px" },
   { title: "Ada Komposisi", key: "jmlKomposisi", width: "120px", align: "center" },
@@ -182,6 +183,7 @@ const exportExcelData = () => {
       { header: "Max Stok", key: "maxStok", width: 12, align: "right" },
       { header: "Harga Beli", key: "hrgBeli", width: 14, align: "right" },
       { header: "Harga Jual", key: "hrgJual", width: 14, align: "right" },
+      { header: "Harga Ecer", key: "hrgEcer", width: 14, align: "right" },
       { header: "Harga Min", key: "hargaMin", width: 14, align: "right" },
       { header: "Last Cost", key: "lastCost", width: 14, align: "right" },
       { header: "Disc Sales (%)", key: "discSales", width: 14, align: "right" },
@@ -211,6 +213,7 @@ const emptyForm = (): BarangSaveForm & { kode?: number } => ({
   isExpired: 0,
   hrgBeli: 0,
   hrgJual: 0,
+  hrgEcer: 0,
   minStok: 0,
   maxStok: 0,
   supKode: null,
@@ -282,7 +285,7 @@ const parseRupiah = (str: string): number => {
   return digits ? Number(digits) : 0;
 };
 
-const makeCurrencyModel = (key: "hrgBeli" | "hrgJual" | "hargaMin" | "lastCost" | "insentif") =>
+const makeCurrencyModel = (key: "hrgBeli" | "hrgJual" | "hrgEcer" | "hargaMin" | "lastCost" | "insentif") =>
   computed({
     get: () => formatRupiah(form.value[key]),
     set: (val: string) => {
@@ -292,9 +295,23 @@ const makeCurrencyModel = (key: "hrgBeli" | "hrgJual" | "hargaMin" | "lastCost" 
 
 const hrgBeliDisplay = makeCurrencyModel("hrgBeli");
 const hrgJualDisplay = makeCurrencyModel("hrgJual");
+const hrgEcerDisplay = makeCurrencyModel("hrgEcer");
 const hargaMinDisplay = makeCurrencyModel("hargaMin");
 const lastCostDisplay = makeCurrencyModel("lastCost");
 const insentifDisplay = makeCurrencyModel("insentif");
+
+// Harga ecer otomatis mengikuti harga jual (bakul) + Rp 5.000.
+const ECER_TAMBAHAN = 5000;
+const hitungHargaEcer = (hrgJual: number | null | undefined) => {
+  const n = Number(hrgJual) || 0;
+  return n > 0 ? n + ECER_TAMBAHAN : 0;
+};
+watch(
+  () => form.value.hrgJual,
+  (val) => {
+    form.value.hrgEcer = hitungHargaEcer(val);
+  }
+);
 
 const rupiah = (val: number | null | undefined): string => {
   if (val === null || val === undefined || isNaN(Number(val))) return "-";
@@ -350,6 +367,7 @@ const openEdit = async (item: Barang) => {
       isExpired: d.isExpired,
       hrgBeli: d.hrgBeli,
       hrgJual: d.hrgJual,
+      hrgEcer: d.hrgEcer ?? hitungHargaEcer(d.hrgJual),
       minStok: d.minStok,
       maxStok: d.maxStok,
       supKode: d.supKode !== null && d.supKode !== undefined ? String(d.supKode).trim() : null,
@@ -498,6 +516,9 @@ const totalBiayaLain = computed(() =>
     </template>
     <template #item.hrgJual="{ item }">
       {{ rupiah(item.hrgJual) }}
+    </template>
+    <template #item.hrgEcer="{ item }">
+      {{ rupiah(item.hrgEcer) }}
     </template>
     <template #item.lastCost="{ item }">
       {{ rupiah(item.lastCost) }}
@@ -703,6 +724,21 @@ const totalBiayaLain = computed(() =>
               </div>
               <label class="f-lbl f-lbl-2">Max Stok</label>
               <input type="number" v-model.number="form.maxStok" class="f-inp-native f-inp-short" :disabled="isSaving" min="0" step="0.01" />
+            </div>
+
+            <div class="f-row mb-2">
+              <label class="f-lbl">Harga Ecer</label>
+              <div class="f-currency-wrap f-inp-short">
+                <span class="f-currency-prefix">Rp</span>
+                <input
+                  type="text" inputmode="numeric"
+                  v-model="hrgEcerDisplay"
+                  class="f-inp-native f-inp-currency"
+                  :disabled="isSaving" placeholder="0"
+                />
+              </div>
+              <span class="f-lbl f-lbl-2"></span>
+              <div class="f-inp-short"></div>
             </div>
 
             <div v-if="form.isEdit" class="f-row mb-2">

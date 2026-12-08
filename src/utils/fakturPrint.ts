@@ -101,7 +101,11 @@ export const buildTotalColumn = (data: any): PrintMoneyLine[] => {
   const taxamount = Number(data.taxamount || 0);
   const ongkir = Number(data.ongkir || 0);
   const discFaktur = Number(data.discFaktur || 0);
-  const grandTotal = Number(data.grandTotal || total + ongkir);
+  const pembulatan = Number(data.pembulatan || 0);
+  const grandTotal =
+    data.totalTagihan !== undefined
+      ? Number(data.totalTagihan || 0)
+      : Number(data.grandTotal || total + ongkir) - pembulatan;
 
   const lines: PrintMoneyLine[] = [
     { label: "Disc Faktur   :", value: discFaktur },
@@ -109,6 +113,8 @@ export const buildTotalColumn = (data: any): PrintMoneyLine[] => {
     { label: "Ppn           :", value: taxamount },
   ];
   if (ongkir !== 0) lines.push({ label: "Ongkir        :", value: ongkir });
+  if (pembulatan !== 0)
+    lines.push({ label: "Pembulatan    :", value: -pembulatan });
   lines.push({ label: "Grand Total   :", value: grandTotal });
   return lines;
 };

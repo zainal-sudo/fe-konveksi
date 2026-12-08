@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, onMounted } from "vue";
 import { useToast } from "vue-toastification";
 import { IconTruckDelivery, IconDownload } from "@tabler/icons-vue";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { supplierApi, type Supplier } from "@/api/master/supplierApi";
+import {
+  jenisSupplierApi,
+  type JenisSupplier,
+} from "@/api/master/jenisSupplierApi";
 import { exportToExcel } from "@/utils/exportExcel";
 
 // Sesuaikan MENU_ID dengan database hak akses sistem retail Anda (contoh: "10")
@@ -25,11 +29,22 @@ const {
 const headers = [
   { title: "Kode", key: "kode", width: "100px", align: "center" },
   { title: "Nama Supplier", key: "nama", minWidth: "200px" },
+  { title: "Jenis Supplier", key: "jsNama", minWidth: "150px" },
   { title: "No. Telp", key: "telp", width: "130px" },
   { title: "Contact Person", key: "cp", width: "130px" },
   { title: "Kota", key: "kota", width: "120px" },
   { title: "Total Hutang", key: "hutang", width: "140px", align: "end" },
 ];
+
+const jenisSupplierOptions = ref<JenisSupplier[]>([]);
+const loadJenisSupplier = async () => {
+  try {
+    jenisSupplierOptions.value = await jenisSupplierApi.getAll();
+  } catch {
+    toast.error("Gagal memuat daftar jenis supplier.");
+  }
+};
+onMounted(loadJenisSupplier);
 
 // ── Export Excel (.xlsx) ────────────────────────────────────────────
 const exportExcelData = () => {
@@ -43,6 +58,7 @@ const exportExcelData = () => {
     columns: [
       { header: "Kode", key: "kode", width: 12, align: "center" },
       { header: "Nama Supplier", key: "nama", width: 30 },
+      { header: "Jenis Supplier", key: "jsNama", width: 20 },
       { header: "No. Telp", key: "telp", width: 16 },
       { header: "Contact Person", key: "cp", width: 20 },
       { header: "Kota", key: "kota", width: 16 },
@@ -72,6 +88,7 @@ const emptyForm = () => ({
   atasNama: "",
   cabang: "",
   email: "",
+  jsKode: null as number | null,
 });
 const form = ref(emptyForm());
 
@@ -110,6 +127,7 @@ const openEdit = async (item: Supplier) => {
       atasNama: d.atasNama,
       cabang: d.cabang,
       email: d.email,
+      jsKode: d.jsKode ?? null,
     };
     errors.value = {};
     dialogTitle.value = "Ubah Supplier";
@@ -186,6 +204,10 @@ const formatRupiah = (val: number) => {
     <template #item.hutang="{ item }">
       <span>{{ formatRupiah(item.hutang) }}</span>
     </template>
+    <template #item.jsNama="{ item }">
+      <span v-if="item.jsNama">{{ item.jsNama }}</span>
+      <span v-else class="text-medium-emphasis">-</span>
+    </template>
   </BaseBrowse>
 
   <!-- Dialog Tambah/Ubah -->
@@ -220,6 +242,20 @@ const formatRupiah = (val: number) => {
               readonly
               placeholder="Otomatis (6 digit)"
             />
+          </div>
+
+          <div class="f-row">
+            <label class="f-lbl">Jenis Supplier</label>
+            <select v-model="form.jsKode" class="f-inp-native" :disabled="isSaving">
+              <option :value="null">-- Pilih Jenis Supplier --</option>
+              <option
+                v-for="js in jenisSupplierOptions"
+                :key="js.kode"
+                :value="js.kode"
+              >
+                {{ js.nama }}
+              </option>
+            </select>
           </div>
 
           <div class="f-row">

@@ -23,6 +23,7 @@ export interface Barang {
 
   hrgBeli: number;
   hrgJual: number;
+  hrgEcer: number;
   minStok: number;
   maxStok: number;
 
@@ -84,6 +85,7 @@ export interface BarangSaveForm {
   isExpired: number;
   hrgBeli: number;
   hrgJual: number;
+  hrgEcer: number;
   minStok: number;
   maxStok: number;
   supKode: string | null;

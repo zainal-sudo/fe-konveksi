@@ -202,6 +202,12 @@ const menus = [
         menuId: "8",
       },
       {
+        title: "Jenis Supplier",
+        icon: IconList,
+        route: "/master/jenis-supplier",
+        menuId: "35",
+      },
+      {
         title: "Customer",
         icon: IconList,
         route: "/master/customer",
