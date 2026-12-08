@@ -32,6 +32,7 @@ import {
   IconTransfer,
   IconTruckDelivery,
   IconWallet,
+  IconPackage,
 } from "@tabler/icons-vue";
 
 const router = useRouter();
@@ -274,6 +275,12 @@ const menus = [
         icon: IconTruckDelivery,
         route: "/transaksi/stbj",
         menuId: "17",
+      },
+      {
+        title: "Maklon (Terima Jadi)",
+        icon: IconPackage,
+        route: "/transaksi/maklon",
+        menuId: "36",
       },
       {
         title: "Penyesuaian Stok",

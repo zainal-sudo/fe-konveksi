@@ -400,6 +400,42 @@ const router = createRouter({
   },
 },
 {
+  path: "/transaksi/maklon",
+  name: "maklonBrowse",
+  component: () => import("@/views/transaksi/maklonBrowseView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "36",
+    title: "Maklon",
+    browseRoute: "maklonBrowse",
+  },
+},
+{
+  path: "/transaksi/maklon/baru",
+  name: "maklonCreate",
+  component: () => import("@/views/transaksi/maklonFormView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "36",
+    title: "Tambah Maklon",
+    browseRoute: "maklonBrowse",
+  },
+},
+{
+  path: "/transaksi/maklon/ubah/:nomor",
+  name: "maklonEdit",
+  component: () => import("@/views/transaksi/maklonFormView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "36",
+    title: "Ubah Maklon",
+    browseRoute: "maklonBrowse",
+  },
+},
+{
   path: "/transaksi/spk",
   name: "spkBrowse",
   component: () => import("@/views/transaksi/SpkBrowseView.vue"),

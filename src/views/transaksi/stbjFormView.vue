@@ -33,6 +33,12 @@ const emptyForm = (): StbjForm => ({
   gdgNama: "",
   gdgpKode: "",
   gdgpNama: "",
+  jenis: "INTERNAL",
+  supKode: "",
+  supNama: "",
+  rekKas: "",
+  rekNama: "",
+  totalJahit: 0,
   memo: "",
   detail: [],
 });
@@ -52,6 +58,12 @@ const form = ref<StbjForm>({
   gdgNama: "",
   gdgpKode: "",
   gdgpNama: "",
+  jenis: "INTERNAL",
+  supKode: "",
+  supNama: "",
+  rekKas: "",
+  rekNama: "",
+  totalJahit: 0,
   memo: "",
   detail: [],
 });
@@ -120,6 +132,7 @@ const selectBarang = (b: any) => {
     barcode: b.barcode || b.kode,
     jumlah: 1,
     koli: 0,
+    tarifJahit: 0,
     keterangan: "",
   });
   showBarangModal.value = false;
@@ -129,12 +142,88 @@ const removeRow = (index: number) => {
   form.value.detail.splice(index, 1);
 };
 
+// ── Supplier Modal (jahit external) ───────────────────────────────────
+const showSupplierModal = ref(false);
+const supplierOptions = ref<any[]>([]);
+const supplierLoading = ref(false);
+
+const searchSupplier = async (q: string) => {
+  supplierLoading.value = true;
+  try {
+    supplierOptions.value = await stbjFormApi.getSupplier(q || "");
+  } catch {
+    /* silent */
+  } finally {
+    supplierLoading.value = false;
+  }
+};
+
+const openSupplierModal = () => {
+  showSupplierModal.value = true;
+  searchSupplier("");
+};
+
+const selectSupplier = (s: any) => {
+  if (!s) return;
+  form.value.supKode = s.kode || "";
+  form.value.supNama = s.nama || "";
+  showSupplierModal.value = false;
+};
+
+// ── Rekening Kas/Bank Modal (pelunasan jasa jahit) ────────────────────
+const showKasModal = ref(false);
+const kasOptions = ref<any[]>([]);
+const kasLoading = ref(false);
+
+const searchKas = async (q: string) => {
+  kasLoading.value = true;
+  try {
+    kasOptions.value = await stbjFormApi.getKasBank(q || "");
+  } catch {
+    /* silent */
+  } finally {
+    kasLoading.value = false;
+  }
+};
+
+const openKasModal = () => {
+  showKasModal.value = true;
+  searchKas("");
+};
+
+const selectKas = (r: any) => {
+  if (!r) return;
+  form.value.rekKas = r.kode || "";
+  form.value.rekNama = r.nama || "";
+  showKasModal.value = false;
+};
+
+const onJenisChange = () => {
+  if (form.value.jenis !== "EXTERNAL") {
+    form.value.supKode = "";
+    form.value.supNama = "";
+    form.value.rekKas = "";
+    form.value.rekNama = "";
+    form.value.totalJahit = 0;
+    form.value.detail.forEach((d) => (d.tarifJahit = 0));
+  }
+};
+
 // ── Computed totals ───────────────────────────────────────────────────
+const isExternal = computed(() => form.value.jenis === "EXTERNAL");
 const totalJumlah = computed(() =>
   form.value.detail.reduce((s, d) => s + (Number(d.jumlah) || 0), 0)
 );
 const totalKoli = computed(() =>
   form.value.detail.reduce((s, d) => s + (Number(d.koli) || 0), 0)
+);
+const totalJahit = computed(() =>
+  isExternal.value
+    ? form.value.detail.reduce(
+        (s, d) => s + (Number(d.jumlah) || 0) * (Number(d.tarifJahit) || 0),
+        0
+      )
+    : 0
 );
 
 // ── Load data edit ────────────────────────────────────────────────────
@@ -149,6 +238,11 @@ const loadData = async () => {
     form.value.isEdit = true;
     const res = await stbjFormApi.getDetailForm(decodeURIComponent(nomor));
     Object.assign(form.value, res);
+    if (!form.value.jenis) form.value.jenis = "INTERNAL";
+    form.value.detail = (res.detail || []).map((d: any) => ({
+      ...d,
+      tarifJahit: Number(d.tarifJahit) || 0,
+    }));
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal mengambil data STBJ.");
     router.push({ name: "stbjBrowse" });
@@ -181,6 +275,20 @@ const validateSave = () => {
       toast.warning(`Jumlah untuk barang "${d.brgNama}" harus lebih dari 0.`);
       return;
     }
+    if (isExternal.value && (Number(d.tarifJahit) || 0) <= 0) {
+      toast.warning(`Tarif jahit untuk barang "${d.brgNama}" harus lebih dari 0.`);
+      return;
+    }
+  }
+  if (isExternal.value) {
+    if (!form.value.supKode) {
+      toast.warning("Pilih supplier jasa jahit terlebih dahulu.");
+      return;
+    }
+    if (!form.value.rekKas) {
+      toast.warning("Pilih rekening kas/bank pembayaran jasa jahit.");
+      return;
+    }
   }
   showSaveDialog.value = true;
 };
@@ -189,6 +297,7 @@ const confirmSave = async () => {
   if (isSaving.value) return;
   isSaving.value = true;
   try {
+    if (isExternal.value) form.value.totalJahit = totalJahit.value;
     const res = await stbjFormApi.save(form.value);
     toast.success(`STBJ ${res.data?.nomor || ""} berhasil disimpan.`);
     showSaveDialog.value = false;
@@ -222,6 +331,12 @@ const fmtQty = (v: number) =>
   new Intl.NumberFormat("id-ID", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 4,
+  }).format(v || 0);
+
+const fmtMoney = (v: number) =>
+  new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(v || 0);
 </script>
 
@@ -265,6 +380,65 @@ const fmtQty = (v: number) =>
           <div class="f-row">
             <label class="f-lbl">Tanggal</label>
             <input type="date" v-model="form.tanggal" class="f-inp" />
+          </div>
+
+          <!-- Jenis Jahit -->
+          <div class="f-row">
+            <label class="f-lbl">Jenis Jahit</label>
+            <select v-model="form.jenis" class="f-inp" @change="onJenisChange">
+              <option value="INTERNAL">INTERNAL (Jahit Sendiri)</option>
+              <option value="EXTERNAL">EXTERNAL (Jahit Supplier)</option>
+            </select>
+          </div>
+
+          <!-- Supplier (External) -->
+          <div class="f-row full-col" v-if="isExternal">
+            <label class="f-lbl">Supplier Jahit</label>
+            <div class="search-group">
+              <input
+                type="text"
+                :value="form.supKode"
+                class="f-inp readonly-bg"
+                style="width: 90px; flex: none"
+                readonly
+                placeholder="Kode"
+              />
+              <input
+                type="text"
+                :value="form.supNama"
+                class="f-inp readonly-bg"
+                readonly
+                placeholder="Pilih supplier jasa jahit..."
+              />
+              <button class="btn-srch btn-blue" type="button" @click="openSupplierModal">
+                <IconSearch :size="14" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Rekening Kas/Bank (External) -->
+          <div class="f-row full-col" v-if="isExternal">
+            <label class="f-lbl">Bayar Via</label>
+            <div class="search-group">
+              <input
+                type="text"
+                :value="form.rekKas"
+                class="f-inp readonly-bg"
+                style="width: 90px; flex: none"
+                readonly
+                placeholder="Kode"
+              />
+              <input
+                type="text"
+                :value="form.rekNama"
+                class="f-inp readonly-bg"
+                readonly
+                placeholder="Pilih rekening kas/bank..."
+              />
+              <button class="btn-srch btn-blue" type="button" @click="openKasModal">
+                <IconSearch :size="14" />
+              </button>
+            </div>
           </div>
 
           <!-- Gudang Tujuan -->
@@ -317,6 +491,9 @@ const fmtQty = (v: number) =>
           <div class="summary-sub">
             Total Koli: {{ fmtQty(totalKoli) }} | {{ form.detail.length }} item
           </div>
+          <div class="summary-jahit" v-if="isExternal">
+            Biaya Jahit: {{ fmtMoney(totalJahit) }}
+          </div>
         </div>
       </div>
     </div>
@@ -345,13 +522,14 @@ const fmtQty = (v: number) =>
               <th>NAMA BARANG</th>
               <th style="width: 100px" class="tr th-terima">JUMLAH ✎</th>
               <th style="width: 80px" class="tr th-terima">KOLI ✎</th>
+              <th v-if="isExternal" style="width: 110px" class="tr th-terima">TARIF JAHIT ✎</th>
               <th style="width: 200px">KETERANGAN ✎</th>
               <th class="tc" style="width: 40px">AKSI</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="form.detail.length === 0">
-              <td colspan="7" class="tc pa-6 text-grey italic">
+              <td :colspan="isExternal ? 8 : 7" class="tc pa-6 text-grey italic">
                 Belum ada item barang ditambahkan. Klik "+ Tambah Barang".
               </td>
             </tr>
@@ -386,6 +564,16 @@ const fmtQty = (v: number) =>
                   min="0"
                 />
               </td>
+              <!-- Tarif Jahit (External) -->
+              <td v-if="isExternal">
+                <input
+                  type="number"
+                  v-model.number="row.tarifJahit"
+                  class="cell-inp tr qty-inp"
+                  min="0"
+                  placeholder="0"
+                />
+              </td>
               <!-- Keterangan Item -->
               <td>
                 <input
@@ -416,6 +604,9 @@ const fmtQty = (v: number) =>
               </td>
               <td class="tr font-weight-bold text-green-darken-4 pr-2">
                 {{ fmtQty(totalKoli) }}
+              </td>
+              <td v-if="isExternal" class="tr font-weight-bold text-green-darken-4 pr-2">
+                {{ fmtMoney(totalJahit) }}
               </td>
               <td colspan="2"></td>
             </tr>
@@ -518,6 +709,40 @@ const fmtQty = (v: number) =>
       :search-keys="['kode', 'nama']"
       @select="selectBarang"
       @search="searchBarang"
+    />
+
+    <!-- ── SearchModal Supplier Jahit ──────────────────────────────── -->
+    <SearchModal
+      v-model="showSupplierModal"
+      title="Pilih Supplier Jasa Jahit"
+      :columns="[
+        { key: 'kode', title: 'KODE', width: '100px' },
+        { key: 'nama', title: 'NAMA SUPPLIER' },
+      ]"
+      :items="supplierOptions"
+      :loading="supplierLoading"
+      :server-search="true"
+      search-placeholder="Cari kode atau nama supplier..."
+      :search-keys="['kode', 'nama']"
+      @select="selectSupplier"
+      @search="searchSupplier"
+    />
+
+    <!-- ── SearchModal Rekening Kas/Bank ───────────────────────────── -->
+    <SearchModal
+      v-model="showKasModal"
+      title="Pilih Rekening Kas/Bank"
+      :columns="[
+        { key: 'kode', title: 'KODE', width: '110px' },
+        { key: 'nama', title: 'NAMA REKENING' },
+      ]"
+      :items="kasOptions"
+      :loading="kasLoading"
+      :server-search="true"
+      search-placeholder="Cari kode atau nama rekening..."
+      :search-keys="['kode', 'nama']"
+      @select="selectKas"
+      @search="searchKas"
     />
   </BaseForm>
 </template>
@@ -640,6 +865,13 @@ const fmtQty = (v: number) =>
   font-size: 10px;
   opacity: 0.75;
   margin-top: 2px;
+}
+.summary-jahit {
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 /* Table */

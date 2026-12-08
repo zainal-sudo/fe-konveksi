@@ -6,6 +6,7 @@ export interface StbjDetail {
   barcode: string;
   jumlah: number;
   koli: number;
+  tarifJahit: number;
   keterangan: string;
 }
 
@@ -17,6 +18,12 @@ export interface StbjForm {
   gdgNama: string;
   gdgpKode: string;
   gdgpNama: string;
+  jenis: "INTERNAL" | "EXTERNAL";
+  supKode: string;
+  supNama: string;
+  rekKas: string;
+  rekNama: string;
+  totalJahit: number;
   memo: string;
   detail: StbjDetail[];
 }
@@ -27,6 +34,12 @@ export const stbjFormApi = {
 
   getBarang: (search: string) =>
     api.get("/transaksi/stbj/form/barang", { params: { search } }).then(r => r.data.data),
+
+  getSupplier: (search: string) =>
+    api.get("/transaksi/stbj/form/supplier", { params: { search } }).then(r => r.data.data),
+
+  getKasBank: (search: string) =>
+    api.get("/transaksi/stbj/form/kas-bank", { params: { search } }).then(r => r.data.data),
 
   getDetailForm: (nomor: string) =>
     api.get(`/transaksi/stbj/form/form/${encodeURIComponent(nomor)}`).then(r => r.data.data),
