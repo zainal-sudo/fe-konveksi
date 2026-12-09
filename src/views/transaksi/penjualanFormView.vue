@@ -219,9 +219,9 @@ const searchBarang = async (query: string) => {
 // Kembalian live = total semua jalur - total tagihan (dibatasi >= 0).
 // Kas masuk laci (dp) = cash - kembalian, min 0.
 const grandTotal = computed(() => (form.value.amount || 0) + (Number(form.value.ongkir) || 0));
-// Pembulatan tagihan: nilai positif mengurangi tagihan customer dan menjadi
-// biaya pembulatan pada jurnal penjualan (Dr 23.045 BIAYA PEMBULATAN).
-const totalPembulatan = computed(() => Math.max(0, Number(form.value.pembulatan) || 0));
+// Pembulatan tagihan: nilai positif = mengurangi tagihan (biaya pembulatan),
+// nilai negatif = menambah tagihan / pembulatan ke atas (pendapatan/kredit pembulatan).
+const totalPembulatan = computed(() => Number(form.value.pembulatan) || 0);
 const totalTagihan = computed(() => grandTotal.value - totalPembulatan.value);
 const totalBayarJalan = computed(() => {
   return (
@@ -257,7 +257,18 @@ const fmtNum = (v: number) => {
 };
 
 const onPayInput = (key: PayKey, e: Event) => {
-  const raw = ((e.target as HTMLInputElement).value || "").replace(/[^0-9]/g, "");
+  const target = e.target as HTMLInputElement;
+  const valStr = target.value || "";
+  if (key === "pembulatan") {
+    // Izinkan minus untuk pembulatan ke atas (negatif)
+    const isNeg = valStr.startsWith("-");
+    const raw = valStr.replace(/[^0-9]/g, "");
+    const num = Number(raw || 0) * (isNeg ? -1 : 1);
+    form.value[key] = num;
+    payDisplays.value[key] = (isNeg ? "-" : "") + fmtNum(Math.abs(num));
+    return;
+  }
+  const raw = valStr.replace(/[^0-9]/g, "");
   const num = Number(raw || 0);
   form.value[key] = num;
   payDisplays.value[key] = fmtNum(num);
@@ -589,7 +600,7 @@ const resetForm = () => {
     );
     return false;
   }
-  if (totalPembulatan.value > grandTotal.value) {
+  if (grandTotal.value >= 0 && Math.abs(totalPembulatan.value) > grandTotal.value) {
     toast.warning(
       `Nilai pembulatan (${fmtCurrency(totalPembulatan.value)}) melebihi total tagihan (${fmtCurrency(grandTotal.value)}).`,
     );
