@@ -86,6 +86,7 @@ const emptyForm = (): PenjualanForm => ({
   dateline: today,
   cusTop: 0,
   pemesan: "",
+  kasirKode: "",
   detail: [],
 });
 
@@ -95,6 +96,25 @@ const customerOptions = ref<any[]>([]);
 const barangOptions = ref<any[]>([]);
 const customerLoading = ref(false);
 const barangLoading = ref(false);
+
+// ── Kasir: opsi dari Master Kasir + ingat pilihan terakhir ────────────
+const kasirOptions = ref<{ kode: string; nama: string }[]>([]);
+const LAST_KASIR_KEY = "finance_last_kasir";
+
+const applyDefaultKasir = () => {
+  if (form.value.kasirKode) return;
+  const saved = localStorage.getItem(LAST_KASIR_KEY) || "";
+  if (saved && kasirOptions.value.some((k) => k.kode === saved)) {
+    form.value.kasirKode = saved;
+  }
+};
+
+watch(
+  () => form.value.kasirKode,
+  (val) => {
+    if (!isEdit.value && val) localStorage.setItem(LAST_KASIR_KEY, val);
+  },
+);
 
 const showCustomerModal = ref(false);
 const showBarangModal = ref(false);
@@ -176,12 +196,15 @@ const loadSearchOptions = async () => {
   customerLoading.value = true;
   barangLoading.value = true;
   try {
-    const [resCustomer, resBarang] = await Promise.all([
+    const [resCustomer, resBarang, resKasir] = await Promise.all([
       penjualanFormApi.getCustomer(""),
       penjualanFormApi.getBarang(""),
+      penjualanFormApi.getKasir(),
     ]);
     customerOptions.value = resCustomer || [];
     barangOptions.value = resBarang || [];
+    kasirOptions.value = resKasir || [];
+    applyDefaultKasir();
   } catch (e) {
     console.error("Gagal memuat opsi pencarian:", e);
   } finally {
@@ -567,6 +590,7 @@ const loadData = async () => {
 
 const resetForm = () => {
   form.value = emptyForm();
+  applyDefaultKasir();
   router.replace({ name: "penjualanCreate" }).catch(() => {});
 };
 
@@ -665,6 +689,11 @@ const confirmSave = async () => {
     savedNomor.value = res?.nomor || res?.data?.nomor || form.value.nomor;
     showSaveDialog.value = false;
 
+    // Ingat kasir yang dipakai transaksi ini sebagai default transaksi berikutnya.
+    if (form.value.kasirKode) {
+      localStorage.setItem(LAST_KASIR_KEY, form.value.kasirKode);
+    }
+
     if (isCetakMode) {
       // Reset form DI TEMPAT (tanpa pindah halaman / menutup tab) supaya
       // user langsung bisa input transaksi berikutnya di belakang dialog
@@ -698,6 +727,7 @@ const confirmCancel = () => {
   // Kosongkan form TANPA keluar dari halaman penjualan —
   // siap langsung input nota berikutnya (tab tetap terbuka).
   form.value = emptyForm();
+  applyDefaultKasir();
 };
 
 // ── Alur cetak faktur setelah simpan (Simpan & Cetak) ─────────────────
@@ -757,6 +787,7 @@ const confirmClose = async () => {
   showCloseDialog.value = false;
   // reset form supaya saat form dibuka lagi bersih (mode create)
   form.value = emptyForm();
+  applyDefaultKasir();
   const targetPath = route.path; // ✅ Ambil path halaman form aktif saat ini
   router.push({ name: "penjualanBrowse" }); // Pindah ke halaman list/browse
   await nextTick();
@@ -794,6 +825,7 @@ const handlePendingTransaksi = async () => {
     });
     toast.info(`Transaksi dipending ${res.data?.nomor}. Keranjang dikosongkan.`);
     form.value = emptyForm();
+    applyDefaultKasir();
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal mempending transaksi.");
   } finally {
@@ -979,6 +1011,16 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
           <div class="f-row">
             <label class="f-lbl">Nama Pemesan</label>
             <input type="text" v-model="form.pemesan" class="f-inp-native" placeholder="Masukkan nama pemesan..." />
+          </div>
+
+          <div class="f-row">
+            <label class="f-lbl">Kasir</label>
+            <select v-model="form.kasirKode" class="f-inp-native select-native">
+              <option value="">-- Pilih Kasir --</option>
+              <option v-for="k in kasirOptions" :key="k.kode" :value="k.kode">
+                {{ k.nama }}
+              </option>
+            </select>
           </div>
 
           <div class="f-row">

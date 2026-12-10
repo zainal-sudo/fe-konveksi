@@ -51,6 +51,7 @@ export interface PenjualanForm {
   umDetail?: UmDetailItem[];
   dateline: string;
   pemesan: string;
+  kasirKode?: string;
   detail: PenjualanDetail[];
 }
 
@@ -92,6 +93,9 @@ export const penjualanFormApi = {
 
   getBarang: (search: string) =>
     api.get("/transaksi/penjualan/form/barang", { params: { search } }).then((r) => r.data.data),
+
+  getKasir: () =>
+    api.get("/transaksi/penjualan/form/kasir").then((r) => r.data.data as { kode: string; nama: string }[]),
 
   getUangMuka: (cusKode: string, search = "", excludeNomor = "") =>
     api

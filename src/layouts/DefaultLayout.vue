@@ -209,6 +209,12 @@ const menus = [
         menuId: "35",
       },
       {
+        title: "Kasir",
+        icon: IconList,
+        route: "/master/kasir",
+        menuId: "37",
+      },
+      {
         title: "Customer",
         icon: IconList,
         route: "/master/customer",
@@ -382,6 +388,12 @@ const menus = [
         icon: IconList,
         route: "/laporan/hutang",
         menuId: "30",
+      },
+	  {
+        title: "Laporan Piutang",
+        icon: IconList,
+        route: "/laporan/piutang",
+        menuId: "38",
       },
       {
         title: "Neraca",

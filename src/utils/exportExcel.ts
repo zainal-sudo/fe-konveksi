@@ -7470,3 +7470,146 @@ export const exportBukuPembantuUm = async (opts: {
     `BukuPembantuUM_${opts.startDate}_sd_${opts.endDate}.xlsx`,
   );
 };
+
+export const exportLaporanPiutang = async (
+  items: any[],
+  startDate: string,
+  endDate: string,
+  cabangLabel = "Semua Cabang",
+) => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Laporan Piutang");
+
+  const borderAll: Partial<ExcelJS.Borders> = {
+    top: { style: "thin" },
+    left: { style: "thin" },
+    bottom: { style: "thin" },
+    right: { style: "thin" },
+  };
+  const headerFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF2E7D32" },
+  };
+  const headerFont: Partial<ExcelJS.Font> = {
+    bold: true,
+    color: { argb: "FFFFFFFF" },
+    size: 10,
+  };
+
+  const setH = (cell: ExcelJS.Cell, val: string) => {
+    cell.value = val;
+    cell.font = headerFont;
+    cell.fill = headerFill;
+    cell.border = borderAll;
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: "center",
+      wrapText: true,
+    };
+  };
+  const setC = (
+    cell: ExcelJS.Cell,
+    val: any,
+    align: "left" | "center" | "right" = "left",
+  ) => {
+    cell.value = val;
+    cell.border = borderAll;
+    cell.font = { size: 10 };
+    cell.alignment = { vertical: "middle", horizontal: align };
+  };
+  const setN = (cell: ExcelJS.Cell, val: number) => {
+    cell.value = Number(val) || 0;
+    cell.border = borderAll;
+    cell.font = { size: 10 };
+    cell.numFmt = "#,##0";
+    cell.alignment = { vertical: "middle", horizontal: "right" };
+  };
+
+  ws.mergeCells("A1:L1");
+  ws.getCell("A1").value = "Laporan Piutang Penjualan";
+  ws.getCell("A1").font = { bold: true, size: 12 };
+  ws.mergeCells("A2:L2");
+  ws.getCell("A2").value = `Periode : ${startDate} s/d ${endDate}   |   Cabang : ${cabangLabel}`;
+  ws.getCell("A2").font = { size: 10 };
+  ws.addRow([]);
+
+  const cols = [
+    "Nomor",
+    "Tanggal",
+    "Jatuh Tempo",
+    "Kode Customer",
+    "Customer",
+    "Telepon",
+    "Cabang",
+    "Total Nota",
+    "Piutang Awal",
+    "Sudah Bayar",
+    "Sisa Piutang",
+    "Status",
+  ];
+  const hRow = ws.addRow(cols);
+  hRow.eachCell((cell, i) => setH(cell, cols[i - 1]));
+  hRow.height = 20;
+
+  for (const r of items) {
+    const row = ws.addRow([]);
+    setC(row.getCell(1), r.Nomor);
+    setC(row.getCell(2), r.Tanggal, "center");
+    setC(row.getCell(3), r.JatuhTempo || "-", "center");
+    setC(row.getCell(4), r.CusKode, "center");
+    setC(row.getCell(5), r.Customer);
+    setC(row.getCell(6), r.Telp || "", "center");
+    setC(row.getCell(7), r.Cabang, "center");
+    setN(row.getCell(8), r.Total);
+    setN(row.getCell(9), r.Piutang);
+    setN(row.getCell(10), r.SudahBayar);
+    setN(row.getCell(11), r.SisaPiutang);
+    setC(row.getCell(12), r.Status, "center");
+    if (r.Status === "Overdue" || r.Status === "Jatuh Tempo") {
+      for (let c = 1; c <= 12; c++)
+        row.getCell(c).font = { size: 10, color: { argb: "FFCC0000" } };
+    }
+    row.height = 16;
+  }
+
+  if (items.length) {
+    const totals = items.reduce(
+      (acc, r) => {
+        acc.total += Number(r.Total) || 0;
+        acc.piutang += Number(r.Piutang) || 0;
+        acc.bayar += Number(r.SudahBayar) || 0;
+        acc.sisa += Number(r.SisaPiutang) || 0;
+        return acc;
+      },
+      { total: 0, piutang: 0, bayar: 0, sisa: 0 },
+    );
+    const foot = ws.addRow([]);
+    setC(foot.getCell(7), "TOTAL", "right");
+    setN(foot.getCell(8), totals.total);
+    setN(foot.getCell(9), totals.piutang);
+    setN(foot.getCell(10), totals.bayar);
+    setN(foot.getCell(11), totals.sisa);
+    for (let c = 1; c <= 12; c++) {
+      foot.getCell(c).border = borderAll;
+      foot.getCell(c).font = { size: 10, bold: true };
+    }
+    foot.height = 18;
+  }
+
+  ws.getColumn(1).width = 18;
+  ws.getColumn(2).width = 12;
+  ws.getColumn(3).width = 12;
+  ws.getColumn(4).width = 14;
+  ws.getColumn(5).width = 28;
+  ws.getColumn(6).width = 14;
+  ws.getColumn(7).width = 16;
+  ws.getColumn(8).width = 15;
+  ws.getColumn(9).width = 15;
+  ws.getColumn(10).width = 15;
+  ws.getColumn(11).width = 15;
+  ws.getColumn(12).width = 16;
+
+  const buf = await wb.xlsx.writeBuffer();
+  saveAs(new Blob([buf]), `LaporanPiutang_${startDate}_sd_${endDate}.xlsx`);
+};

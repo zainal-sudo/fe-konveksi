@@ -57,6 +57,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/master/kasir",
+      name: "MasterKasir",
+      component: () => import("@/views/master/KasirView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "37",
+        title: "Master Kasir",
+      },
+    },
+    {
       path: "/master/kategori",
       name: "MasterKategori",
       component: () => import("@/views/master/KategoriView.vue"),
@@ -958,6 +969,17 @@ const router = createRouter({
         requiresAuth: true,
         menuId: "30",
         title: "Laporan Hutang",
+      },
+    },
+    {
+      path: "/laporan/piutang",
+      name: "LapPiutang",
+      component: () => import("@/views/laporan/LaporanPiutangView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "38",
+        title: "Laporan Piutang",
       },
     },
     {

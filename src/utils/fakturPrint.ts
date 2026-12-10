@@ -37,7 +37,7 @@ export const formatHeaderLinesFaktur = (data: any): string[] => {
     "",
     padRight("Nomor      : " + data.nomor, 50) + " " + padRight("Customer : " + data.cus_nama, 50),
     padRight("Tanggal    : " + data.tanggal, 50) + " " + padRight(data.cus_alamat, 50),
-    padRight("Memo       : " + data.memo, 50) + " " + padRight(data.cus_telp || "", 50),
+    padRight("Kasir      : " + (data.userKasir || ""), 50) + " " + padRight(data.cus_telp || "", 50),
     "-".repeat(totalW),
     padRight("No", colNo) + " " + padRight("Kode", colKode) + " " + padRight("Nama", colNama) + " " + padRight("Satuan", colSat) + " " + padLeft("Jumlah", colQty) + " " + padLeft("Disc(%)", colDisc) + " " + padLeft("Harga", colHrg) + " " + padLeft("Total", colTotal),
     "-".repeat(totalW),
@@ -54,7 +54,7 @@ export interface PrintMoneyLine {
 export const MONEY_LABEL_W = 14;
 export const MONEY_VALUE_W = 15;
 export const MONEY_COL_W = MONEY_LABEL_W + 1 + MONEY_VALUE_W; // 30 karakter
-// 4 kolom: pembayaran (kiri) | tanda tangan (tengah) | total (kanan)
+// 2 kolom: pembayaran (kiri) | total (kanan)
 // Kolom dilibrary totalW=110 supaya blok summary ikut menyempit.
 export const PAY_COL_W = 30;
 export const TOT_COL_W = 45;
@@ -119,7 +119,7 @@ export const buildTotalColumn = (data: any): PrintMoneyLine[] => {
   return lines;
 };
 
-// Baris ringkasan 4 kolom: pembayaran (kiri) | tanda tangan (tengah) | total (kanan)
+// Baris ringkasan 2 kolom: pembayaran (kiri) | total (kanan)
 export const buildSummaryRows = (data: any): string[] => {
   const payCol = buildPaymentColumn(data);
   const totCol = buildTotalColumn(data);
@@ -139,18 +139,11 @@ export const buildSummaryRows = (data: any): string[] => {
   };
 
   const maxRows = Math.max(payCol.length, totCol.length);
+  const midFillW = Math.max(0, totalW - PAY_COL_W - TOT_COL_W);
   for (let i = 0; i < maxRows; i++) {
-    // Label tanda tangan sejajar dengan baris "Tunai" (baris uang pertama)
-    let mid1 = "";
-    let mid2 = "";
-    if (i === 0) {
-      mid1 = centerText("Penerima", SIG_COL_W);
-      mid2 = centerText("Hormat Kami", SIG_COL_W);
-    }
     rows.push(
       padRight(moneyPart(payCol[i]), PAY_COL_W) +
-        padRight(mid1, SIG_COL_W) +
-        padRight(mid2, SIG_COL_W) +
+        " ".repeat(midFillW) +
         padRight(moneyPart(totCol[i]), TOT_COL_W)
     );
   }
@@ -166,13 +159,9 @@ export const buildSummaryRows = (data: any): string[] => {
     );
   if (notes.length) rows.push(notes.join("  |  "));
 
-  // Ruang tanda tangan: (kosong) di bawah "Penerima", ( Kasir ) di bawah "Hormat Kami"
-  rows.push(
-    padRight("", PAY_COL_W) +
-      padRight(centerText("(             )", SIG_COL_W), SIG_COL_W) +
-      padRight(centerText("( Kasir )", SIG_COL_W), SIG_COL_W) +
-      padRight("", TOT_COL_W)
-  );
+  // Area tanda tangan (Penerima & Hormat Kami) tidak dicetak lagi.
+  // Tetap sisakan satu baris kosong agar jumlah baris per halaman tidak berubah.
+  rows.push("");
 
   // 2 baris kosong di bawah tanda tangan agar page-break pas saat cetak
   // beberapa lembar (total blok summary jadi pas dengan LINES_PER_PAGE).
