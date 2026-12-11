@@ -462,6 +462,7 @@ const ROUTE_CABANG_DIIZINKAN = [
   "/laporan/penjualan-item",
   "/laporan/harian",
   "/laporan/list-jurnal",
+  "/laporan/piutang",
   "/laporan/buku-pembantu-um",
 ];
 
