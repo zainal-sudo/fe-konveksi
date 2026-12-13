@@ -27,6 +27,7 @@ export interface PenjualanForm {
   cusAlamat?: string;
   cusTelp?: string;
   cusTop?: number;
+  cusExtraHarga?: number;
   memo: string;
   isTax: number;
   hargaMode: HargaMode;
@@ -49,6 +50,7 @@ export interface PenjualanForm {
   umNomor?: string;
   umNama?: string;
   umDetail?: UmDetailItem[];
+  ocNomor?: string;
   dateline: string;
   pemesan: string;
   kasirKode?: string;
@@ -87,6 +89,17 @@ export interface UangMukaOption {
   sisa: number;
 }
 
+export interface OrderCustomOption {
+  nomor: string;
+  tanggal: string;
+  cusKode: string;
+  cusNama: string;
+  memo: string;
+  totalQty: number;
+  totalNilai: number;
+  status: "BELUM" | "SEBAGIAN" | "SELESAI";
+}
+
 export const penjualanFormApi = {
   getCustomer: (search: string) =>
     api.get("/transaksi/penjualan/form/customer", { params: { search } }).then((r) => r.data.data),
@@ -96,6 +109,11 @@ export const penjualanFormApi = {
 
   getKasir: () =>
     api.get("/transaksi/penjualan/form/kasir").then((r) => r.data.data as { kode: string; nama: string }[]),
+
+  getOrderCustom: (cusKode = "", search = "") =>
+    api
+      .get("/transaksi/penjualan/form/order-custom", { params: { cusKode, search } })
+      .then((r) => r.data.data as OrderCustomOption[]),
 
   getUangMuka: (cusKode: string, search = "", excludeNomor = "") =>
     api
@@ -122,6 +140,7 @@ export const penjualanFormApi = {
     memo?: string;
     detail: PenjualanDetail[];
     hargaMode?: HargaMode;
+    ocNomor?: string;
   }) => api.post("/transaksi/penjualan/form/pending-save", payload).then((r) => r.data),
 
   getPendingList: () =>

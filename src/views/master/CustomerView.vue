@@ -52,7 +52,7 @@ const isSaving = ref(false);
 
 const emptyForm = () => ({
   isEdit: false, kode: "", nama: "", alamat: "", kota: "", fax: "", telp: "", cp: "",
-  top: 0, email: ""
+  top: 0, extraHarga: 0, email: ""
 });
 const form = ref(emptyForm());
 
@@ -215,6 +215,11 @@ const formatRupiah = (v: number) => new Intl.NumberFormat("id-ID", { style: "cur
           <div class="f-row">
             <label class="f-lbl">TOP (Hari)</label>
             <input type="number" v-model.number="form.top" class="f-inp-native tr" :disabled="isSaving" placeholder="0" />
+          </div>
+
+          <div class="f-row">
+            <label class="f-lbl">Tambahan Harga Bakul</label>
+            <input type="number" v-model.number="form.extraHarga" class="f-inp-native tr" :disabled="isSaving" placeholder="0" />
           </div>
 
         </div>

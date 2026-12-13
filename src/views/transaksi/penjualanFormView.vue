@@ -13,6 +13,7 @@ import {
   IconPlus,
   IconTrash,
   IconDownload,
+  IconX,
 } from "@tabler/icons-vue";
 import { penjualanFormApi, type PenjualanForm, type PenjualanDetail } from "@/api/transaksi/penjualanFormApi";
 import { penjualanApi } from "@/api/transaksi/penjualanApi";
@@ -83,6 +84,7 @@ const emptyForm = (): PenjualanForm => ({
   umNomor: "",
   umNama: "",
   umDetail: [] as { jurNo: string; nilai: number }[],
+  ocNomor: "",
   dateline: today,
   cusTop: 0,
   pemesan: "",
@@ -119,6 +121,11 @@ watch(
 const showCustomerModal = ref(false);
 const showBarangModal = ref(false);
 const activeDetailIndex = ref<number>(-1);
+// Order custom: nota bisa direlasikan ke nomor order supaya status order
+// (BELUM/SEBAGIAN/SELESAI) ikut ter-update dari qty yang terjual.
+const showOrderCustomModal = ref(false);
+const orderCustomOptions = ref<any[]>([]);
+const orderCustomLoading = ref(false);
 // Multi-select via tombol "Tambah Barang": pilih banyak item sekaligus,
 // masing-masing baris baru memakai qty default yang diinput di atas list.
 const isMultiBarang = ref(false);
@@ -427,17 +434,65 @@ const selectCustomer = (cus: any) => {
     form.value.umNama = "";
     form.value.umDetail = [];
   }
+  const oldExtra = Number(form.value.cusExtraHarga) || 0;
+  if (form.value.cusKode && form.value.cusKode !== newKode) {
+    form.value.ocNomor = "";
+  }
   form.value.cusKode = newKode;
   form.value.cusNama = cus.nama || cus.Nama || cus.cusNama || "";
   form.value.cusAlamat = cus.alamat || cus.Alamat || "";
   form.value.cusTelp = cus.telp || cus.Telp || "";
   form.value.cusTop = Number(cus.top ?? cus.Top ?? 0);
+  const newExtra = Number(cus.extraHarga ?? cus.ExtraHarga ?? cus.cusExtraHarga ?? 0);
+  form.value.cusExtraHarga = newExtra;
   showCustomerModal.value = false;
   recalcDateline();
+
+  // Jika mode BAKUL, sesuaikan harga barang jika extraHarga customer berubah
+  if (form.value.hargaMode === "BAKUL" && oldExtra !== newExtra) {
+    const diff = newExtra - oldExtra;
+    for (const d of form.value.detail) {
+      if (Number(d.hrgBakul) > 0) {
+        d.harga = Number(d.hrgBakul) + newExtra;
+      }
+    }
+    calcTotal();
+  }
 };
 
 const onTanggalChange = () => {
   recalcDateline();
+};
+
+// ── Order Custom: hubungkan nota ke nomor order ───────────────────────
+const searchOrderCustom = async (query = "") => {
+  orderCustomLoading.value = true;
+  try {
+    orderCustomOptions.value = await penjualanFormApi.getOrderCustom(
+      form.value.cusKode || "",
+      query,
+    );
+  } catch {
+    orderCustomOptions.value = [];
+  } finally {
+    orderCustomLoading.value = false;
+  }
+};
+
+const openOrderCustomModal = () => {
+  showOrderCustomModal.value = true;
+  searchOrderCustom("");
+};
+
+const selectOrderCustom = (item: any) => {
+  if (!item) return;
+  form.value.ocNomor = item.nomor || "";
+  showOrderCustomModal.value = false;
+  toast.info(`Nota dihubungkan ke order ${form.value.ocNomor}.`);
+};
+
+const clearOrderCustom = () => {
+  form.value.ocNomor = "";
 };
 
 const openSearchBarang = (index: number) => {
@@ -466,8 +521,10 @@ const fillRowFromBrg = (d: PenjualanDetail, brg: any) => {
   const hrgBeli = Number(brg.hrgBeli ?? brg.HrgBeli ?? 0);
   d.hrgBakul = hrgJual;
   d.hrgEcer = hrgEcer;
-  const hrgBakul = hrgJual > 0 ? hrgJual : hrgBeli;
-  const hrgEcerPakai = hrgEcer > 0 ? hrgEcer : hrgBakul;
+  const hrgBakulDasar = hrgJual > 0 ? hrgJual : hrgBeli;
+  const extraHarga = form.value.hargaMode === "BAKUL" ? (Number(form.value.cusExtraHarga) || 0) : 0;
+  const hrgBakul = hrgBakulDasar > 0 ? hrgBakulDasar + extraHarga : 0;
+  const hrgEcerPakai = hrgEcer > 0 ? hrgEcer : hrgBakulDasar;
   d.harga = form.value.hargaMode === "ECER" ? hrgEcerPakai : hrgBakul;
   d.discPr = 0;
   d.isiCrt = brg.isiCrt || 1;
@@ -475,12 +532,18 @@ const fillRowFromBrg = (d: PenjualanDetail, brg: any) => {
 };
 
 // Ganti opsi harga: semua baris yang sudah ada ikut memakai harga
-// master sesuai mode (bakul / ecer). Baris tanpa cache harga dibiarkan.
+// master sesuai mode (bakul + extra harga customer / ecer). Baris tanpa cache harga dibiarkan.
 const onHargaModeChange = () => {
   const mode = form.value.hargaMode;
+  const extraHarga = mode === "BAKUL" ? (Number(form.value.cusExtraHarga) || 0) : 0;
   for (const d of form.value.detail) {
-    const hrg = mode === "ECER" ? d.hrgEcer : d.hrgBakul;
-    if (Number(hrg) > 0) d.harga = Number(hrg);
+    if (mode === "ECER") {
+      const hrg = d.hrgEcer;
+      if (Number(hrg) > 0) d.harga = Number(hrg);
+    } else {
+      const hrgBase = d.hrgBakul;
+      if (Number(hrgBase) > 0) d.harga = Number(hrgBase) + extraHarga;
+    }
   }
   calcTotal();
 };
@@ -573,6 +636,8 @@ const loadData = async () => {
     form.value.isEdit = true;
     const res = await penjualanFormApi.getDetailForm(decodeURIComponent(nomor));
     Object.assign(form.value, res);
+    form.value.cusExtraHarga = Number(res.cusExtraHarga ?? 0);
+    form.value.ocNomor = res.ocNomor || "";
     // Rebuild teks breakdown DP dari detail alokasi (mode edit)
     if ((form.value.umDetail?.length || 0) > 0) {
       form.value.umNama = form.value
@@ -822,6 +887,7 @@ const handlePendingTransaksi = async () => {
       memo: form.value.memo || "",
       detail: form.value.detail,
       hargaMode: form.value.hargaMode,
+      ocNomor: form.value.ocNomor || "",
     });
     toast.info(`Transaksi dipending ${res.data?.nomor}. Keranjang dikosongkan.`);
     form.value = emptyForm();
@@ -855,6 +921,7 @@ const handleTakePending = async (item: any) => {
     form.value.cusKode = h.cusKode || "";
     form.value.cusNama = item.customer || item.CUSTOMER || "";
     form.value.memo = h.memo || "";
+    form.value.ocNomor = h.ocNomor || "";
     form.value.hargaMode = h.hargaMode === "ECER" ? "ECER" : "BAKUL";
     form.value.detail = (restored?.details || []).map((d: any) => ({
       no: 0,
@@ -981,6 +1048,32 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
           <div class="f-row">
             <label class="f-lbl">No. SO</label>
             <input type="text" v-model="form.nomor" class="f-inp-native readonly-bg" placeholder="[ OTOMATIS ]" readonly />
+          </div>
+
+          <div class="f-row">
+            <label class="f-lbl">No. Order Custom</label>
+            <div class="search-group">
+              <input
+                type="text"
+                :value="form.ocNomor"
+                class="f-inp-native readonly-bg"
+                placeholder="[ Tanpa Order Custom ]"
+                readonly
+                @click="openOrderCustomModal"
+              />
+              <button class="btn-search" type="button" @click="openOrderCustomModal">
+                <IconSearch :size="14" />
+              </button>
+              <button
+                v-if="form.ocNomor"
+                class="btn-search"
+                type="button"
+                title="Lepas relasi order custom"
+                @click="clearOrderCustom"
+              >
+                <IconX :size="14" />
+              </button>
+            </div>
           </div>
 
           <div class="f-row">
@@ -1331,6 +1424,36 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
       @select="selectCustomer"
       @search="searchCustomer"
     />
+
+    <SearchModal
+      v-model="showOrderCustomModal"
+      title="Pilih Order Custom"
+      :columns="[
+        { key: 'nomor', title: 'NO. ORDER', width: '150px' },
+        { key: 'tanggal', title: 'TANGGAL', width: '100px', align: 'center' },
+        { key: 'cusNama', title: 'CUSTOMER', width: '160px' },
+        { key: 'memo', title: 'MEMO' },
+        { key: 'totalQty', title: 'QTY', width: '80px', align: 'right' },
+        { key: 'status', title: 'STATUS', width: '95px', align: 'center' },
+      ]"
+      :items="orderCustomOptions"
+      :loading="orderCustomLoading"
+      :server-search="true"
+      search-placeholder="Cari nomor order, memo, atau customer..."
+      :search-keys="['nomor', 'cusNama', 'memo']"
+      item-key="nomor"
+      @select="selectOrderCustom"
+      @search="searchOrderCustom"
+    >
+      <template #toolbar>
+        <span class="text-caption text-grey">
+          Order yang belum selesai
+          <template v-if="form.cusKode">
+            — customer <strong>{{ form.cusNama || form.cusKode }}</strong>
+          </template>
+        </span>
+      </template>
+    </SearchModal>
 
     <SearchModal
       v-model="showUangMukaModal"

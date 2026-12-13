@@ -33,6 +33,7 @@ import {
   IconTruckDelivery,
   IconWallet,
   IconPackage,
+  IconClipboardList,
 } from "@tabler/icons-vue";
 
 const router = useRouter();
@@ -324,6 +325,18 @@ const menus = [
         icon: IconTruckDelivery,
         route: "/transaksi/penjualan",
         menuId: "22",
+      },
+      {
+        title: "Order Custom",
+        icon: IconClipboardList,
+        route: "/transaksi/order-custom",
+        menuId: "39",
+      },
+      {
+        title: "Laporan Order Custom",
+        icon: IconReportMoney,
+        route: "/transaksi/order-custom/laporan",
+        menuId: "40",
       },
       {
         title: "Pembayaran Customer",

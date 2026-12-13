@@ -492,6 +492,54 @@ const router = createRouter({
     title: "Cetak SPK",
   },
 },
+{
+  path: "/transaksi/order-custom",
+  name: "orderCustomBrowse",
+  component: () => import("@/views/transaksi/OrderCustomBrowseView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "39",
+    title: "Order Custom",
+    browseRoute: "orderCustomBrowse",
+  },
+},
+{
+  path: "/transaksi/order-custom/baru",
+  name: "orderCustomCreate",
+  component: () => import("@/views/transaksi/OrderCustomFormView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "39",
+    title: "Tambah Order Custom",
+    browseRoute: "orderCustomBrowse",
+  },
+},
+{
+  path: "/transaksi/order-custom/ubah/:nomor",
+  name: "orderCustomEdit",
+  component: () => import("@/views/transaksi/OrderCustomFormView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "39",
+    title: "Ubah Order Custom",
+    browseRoute: "orderCustomBrowse",
+  },
+},
+{
+  path: "/transaksi/order-custom/laporan",
+  name: "orderCustomReport",
+  component: () => import("@/views/transaksi/OrderCustomReportView.vue"),
+  meta: {
+    layout: "DefaultLayout",
+    requiresAuth: true,
+    menuId: "40",
+    title: "Laporan Status Order Custom",
+    browseRoute: "orderCustomBrowse",
+  },
+},
 
 {
   path: "/transaksi/mutasi",
