@@ -4954,6 +4954,9 @@ export const exportLaporanPersediaan = async (
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Laporan Persediaan");
 
+  const today = new Date();
+  const tglStr = `${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}/${today.getFullYear()}`;
+
   const borderAll: Partial<ExcelJS.Borders> = {
     top: { style: "thin" },
     left: { style: "thin" },
@@ -4981,7 +4984,11 @@ export const exportLaporanPersediaan = async (
     cell.font = headerFont;
     cell.fill = headerFill;
     cell.border = borderAll;
-    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: "center",
+      wrapText: true,
+    };
   };
   const setC = (
     cell: ExcelJS.Cell,
@@ -4994,22 +5001,37 @@ export const exportLaporanPersediaan = async (
     cell.font = { size: 10, bold };
     cell.alignment = { vertical: "middle", horizontal: align };
   };
-  const setN = (cell: ExcelJS.Cell, val: number, bold = false) => {
+  const setN = (
+    cell: ExcelJS.Cell,
+    val: number,
+    bold = false,
+    numFmt = "#,##0",
+  ) => {
     cell.value = Number(val) || 0;
     cell.border = borderAll;
     cell.font = { size: 10, bold };
-    cell.numFmt = "#,##0";
+    cell.numFmt = numFmt;
     cell.alignment = { vertical: "middle", horizontal: "right" };
   };
 
-  ws.mergeCells("A1:E1");
+  ws.mergeCells("A1:F1");
   ws.getCell("A1").value = gudangLabel
     ? `Laporan Persediaan — ${gudangLabel}`
     : "Laporan Persediaan";
   ws.getCell("A1").font = { bold: true, size: 12 };
+  ws.mergeCells("A2:F2");
+  ws.getCell("A2").value = `Tanggal  :${tglStr}`;
+  ws.getCell("A2").font = { size: 10 };
   ws.addRow([]);
 
-  const cols = ["Kode", "Nama", "Satuan", "Gudang", "Stok"];
+  const cols = [
+    "Gudang",
+    "Kode Barang",
+    "Nama Barang",
+    "Satuan",
+    "Stok",
+    "Valuasi (Nilai)",
+  ];
   const hRow = ws.addRow(cols);
   hRow.eachCell((cell, i) => setH(cell, cols[i - 1]));
   hRow.height = 20;
@@ -5026,13 +5048,16 @@ export const exportLaporanPersediaan = async (
   };
 
   let totalStok = 0;
+  let totalNilai = 0;
   for (const r of items) {
     const row = ws.addRow([]);
-    setC(row.getCell(1), r.kode, "center");
-    setC(row.getCell(2), r.nama);
-    setC(row.getCell(3), r.satuan, "center");
-    setC(row.getCell(4), r.gudangNama || r.gudang, "center");
+    setC(row.getCell(1), r.gdg_nama ?? r.gdg_kode ?? "");
+    setC(row.getCell(2), r.brg_kode, "center");
+    setC(row.getCell(3), r.brg_nama);
+    setC(row.getCell(4), r.brg_satuan, "center");
     setN(row.getCell(5), r.stok);
+    setN(row.getCell(6), r.nilai, false, '"Rp" #,##0');
+
     const stokVal = Number(r.stok || 0);
     if (stokVal > 0) {
       row.getCell(5).font = { size: 10, bold: true, color: { argb: "FF2E7D32" } };
@@ -5042,26 +5067,32 @@ export const exportLaporanPersediaan = async (
       row.getCell(5).fill = negFill;
     }
     totalStok += stokVal;
+    totalNilai += Number(r.nilai || 0);
     row.height = 16;
   }
 
   const footRow = ws.addRow([]);
-  for (let c = 1; c <= 5; c++) {
+  for (let c = 1; c <= 6; c++) {
     footRow.getCell(c).border = borderAll;
     footRow.getCell(c).fill = totalFill;
   }
-  setC(footRow.getCell(2), "TOTAL", "right", true);
+  setC(footRow.getCell(3), "TOTAL", "right", true);
   setN(footRow.getCell(5), totalStok, true);
+  setN(footRow.getCell(6), totalNilai, true, '"Rp" #,##0');
   footRow.height = 18;
 
-  ws.getColumn(1).width = 14;
-  ws.getColumn(2).width = 40;
-  ws.getColumn(3).width = 10;
-  ws.getColumn(4).width = 22;
+  ws.getColumn(1).width = 22;
+  ws.getColumn(2).width = 14;
+  ws.getColumn(3).width = 40;
+  ws.getColumn(4).width = 10;
   ws.getColumn(5).width = 12;
+  ws.getColumn(6).width = 20;
 
   const buf = await wb.xlsx.writeBuffer();
-  saveAs(new Blob([buf]), `Laporan_Persediaan.xlsx`);
+  saveAs(
+    new Blob([buf]),
+    `Laporan_Persediaan_${tglStr.replace(/\//g, "-")}.xlsx`,
+  );
 };
 
 // ── Helper unduhan: Save As dialog (File System Access API) + fallback ──

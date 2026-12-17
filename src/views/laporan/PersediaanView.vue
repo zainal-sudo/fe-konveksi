@@ -5,6 +5,7 @@ import { isAuthExpiredError } from "@/api/axios";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { IconList } from "@tabler/icons-vue";
 import { persediaanApi } from "@/api/laporan/persediaanApi";
+import { exportLaporanPersediaan } from "@/utils/exportExcel";
 
 const toast = useToast();
 
@@ -113,6 +114,21 @@ const summaryColumns = [
   { key: "nilai", label: "Total Nilai" },
 ];
 
+// ── Export Excel ──────────────────────────────────────────────────────
+const doExport = async () => {
+  if (!items.value.length) {
+    toast.warning("Tidak ada data untuk diexport.");
+    return;
+  }
+  try {
+    await exportLaporanPersediaan(items.value);
+    toast.success("Data berhasil diexport ke Excel.");
+  } catch (e: any) {
+    if (!isAuthExpiredError(e))
+      toast.error(e?.message ?? "Gagal export ke Excel.");
+  }
+};
+
 
 </script>
 
@@ -145,7 +161,7 @@ const summaryColumns = [
 
     <!-- ── Tombol Aksi Tambahan / Export ── -->
     <template #extra-actions>
-      <v-btn size="small" variant="tonal" color="success" @click="toast.info('Fitur export Excel segera hadir.')">
+      <v-btn size="small" variant="tonal" color="success" @click="doExport">
         <template #prepend>
           <v-icon size="14">mdi-file-excel</v-icon>
         </template>
