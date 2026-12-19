@@ -340,18 +340,57 @@ const openUangMukaModal = () => {
   searchUangMuka("");
 };
 
-const selectUangMuka = (u: any) => {
-  if (!u) return;
-  const sisa = Number(u.sisa ?? u.nilai) || 0;
-  if (sisa <= 0) {
-    toast.warning(`Uang muka ${u.nomor} sudah habis dipakai.`);
+const selectUangMukaMulti = (items: any[]) => {
+  if (!items || !items.length) return;
+  const validItems = items.filter(u => {
+    const sisa = Number(u.sisa ?? u.nilai) || 0;
+    return sisa > 0;
+  });
+  if (!validItems.length) {
+    toast.warning("Uang muka yang dipilih sudah habis dipakai.");
     return;
   }
-  form.value.umNomor = u.nomor || "";
-  form.value.umNama = u.keterangan || u.rekNama || "";
-  form.value.umPenjualan = sisa;
-  form.value.umDetail = [{ jurNo: u.nomor, nilai: sisa }];
+
+  // Target = sisa tagihan yang belum ditutup tunai/voucher/card/piutang
+  const other =
+    (Number(form.value.bayar) || 0) +
+    (Number(form.value.voucher) || 0) +
+    (Number(form.value.card) || 0) +
+    (Number(form.value.piutang) || 0);
+  let sisaTarget = Math.max(0, totalTagihan.value - other);
+
+  // Jika belum ada tagihan atau sisa target 0, default gunakan penuh sisa deposit yang dipilih
+  if (sisaTarget <= 0) {
+    sisaTarget = validItems.reduce((acc, u) => acc + (Number(u.sisa ?? u.nilai) || 0), 0);
+  }
+
+  const alok: any[] = [];
+  for (const u of validItems) {
+    if (sisaTarget <= 0) break;
+    const sisaU = Number(u.sisa ?? u.nilai) || 0;
+    const pakai = Math.min(sisaU, sisaTarget);
+    alok.push({
+      nomor: u.nomor,
+      tanggal: u.tanggal,
+      keterangan: u.keterangan,
+      nilai: u.nilai,
+      sisa: sisaU,
+      alokasi: pakai,
+    });
+    sisaTarget -= pakai;
+  }
+
+  form.value.umDetail = alok.map((a) => ({ jurNo: a.nomor, nilai: a.alokasi }));
+  form.value.umPenjualan = alok.reduce((s, a) => s + a.alokasi, 0);
+  form.value.umNomor = alok[0]?.nomor || "";
+  form.value.umNama = alok
+    .map((a) => `${a.nomor} (${fmtCurrency(a.alokasi)})`)
+    .join(" + ");
   showUangMukaModal.value = false;
+};
+
+const selectUangMuka = (u: any) => {
+  selectUangMukaMulti([u]);
 };
 
 // ── GET DP: alokasi otomatis deposit customer (FIFO) ─────────────────
@@ -1472,8 +1511,10 @@ const fmtNumber = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
       :server-search="true"
       search-placeholder="Cari nomor penerimaan lain..."
       :search-keys="['nomor', 'keterangan']"
+      :multiselect="true"
       item-key="nomor"
       @select="selectUangMuka"
+      @select-multiple="selectUangMukaMulti"
       @search="searchUangMuka"
     >
       <template #toolbar>
